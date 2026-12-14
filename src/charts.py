@@ -23,9 +23,11 @@ TOKENS = {
         "channel": {"Shopee": "#f47230", "TikTok Shop": "#00b894", "Lazada": "#257de0", "Website": "#f2a600"},
         "platform": {"Facebook Ads": "#6a4ce2", "Google Ads": "#008a17", "TikTok Ads": "#ee7fac"},
         "status": {"Đã hủy": "#dc3c3d", "Hoàn trả": "#f18a59"},
-        "dark_label_on": {"#f2a600"},
+        "dark_label_on": {"#f2a600", "#84b9f3"},
     },
 }
+ORDINAL_BLUE = ["#84b9f3", "#338ced", "#1757ac"]   # bậc thứ tự (nhạt → đậm), đã kiểm tra --ordinal
+UP_COLOR, DOWN_COLOR, SOFT_NEUTRAL = "#1757ac", "#dc3c3d", "#a3acb6"
 SEQ_BLUE = [[0.0, "#eef5fe"], [0.12, "#cce3fd"], [0.3, "#9dc8f7"], [0.5, "#6aabf1"], [0.7, "#338ced"],
             [0.85, "#2370cd"], [1.0, "#0e3d7e"]]
 
@@ -95,7 +97,7 @@ def line_chart(wide: pd.DataFrame, colors: dict, t: dict, *, y_title: str, scale
 # ----------------------------------------------------------------------------- thanh
 def hbar(labels: list[str], values: list[float], texts: list[str], t: dict, *, color: str | None = None,
          colors: list[str] | None = None, hover: list[str] | None = None, ref: tuple[str, float, str] | None = None,
-         inside: bool = False, height: int | None = None) -> go.Figure:
+         inside: bool = False, height: int | None = None, headroom: float = 1.28) -> go.Figure:
     """Thanh ngang, nhãn giá trị ở đầu thanh (một con số), bo 4px ở đầu dữ liệu."""
     n = len(labels)
     height = height or (36 * n + (44 if ref else 14))
@@ -108,7 +110,7 @@ def hbar(labels: list[str], values: list[float], texts: list[str], t: dict, *, c
         hovertemplate="%{hovertext}<extra></extra>"))
     vmax = max([v for v in values if v is not None and np.isfinite(v)] + [ref[1] if ref else 0, 1e-9])
     fig.update_layout(**_base(t, height, margin=dict(t=30 if ref else 8, r=16)), bargap=0.3)
-    fig.update_xaxes(visible=False, range=[0, vmax * 1.28], fixedrange=True)
+    fig.update_xaxes(visible=False, range=[0, vmax * headroom], fixedrange=True)
     fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", showline=True, linecolor=t["axis"],
                      tickfont=dict(size=12.5, color=t["ink"]), automargin=True, fixedrange=True, ticksuffix="  ")
     if ref:
@@ -273,6 +275,246 @@ def vn_map(geo: dict, values: pd.Series, hover: dict, t: dict, *, selected: list
                       font=dict(family=FONT, color=t["ink"]), separators=",.", clickmode="event+select",
                       dragmode=False, hoverlabel=dict(bgcolor=t["surface"], bordercolor=t["axis"],
                                                       font=dict(family=FONT, size=13, color=t["ink"])))
+    return fig
+
+
+# ----------------------------------------------------------------------------- biểu đồ bổ sung
+def _rgba(hex_color: str, alpha: float) -> str:
+    h = hex_color.lstrip("#")
+    return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{alpha})"
+
+
+def _ref_line(fig: go.Figure, t: dict, *, x=None, y=None, label: str = "", label_side: str = "right") -> None:
+    """Đường tham chiếu 1,5px nét đứt màu chữ phụ, kèm tên + số ở cuối đường."""
+    line = dict(color=t["ink2"], width=1.5, dash="6px,4px")
+    font = dict(size=12, color=t["ink2"])
+    if x is not None:
+        fig.add_shape(type="line", x0=x, x1=x, y0=0, y1=1, yref="paper", layer="above", line=line)
+        if label:
+            fig.add_annotation(x=x, y=1, yref="paper", yanchor="bottom", xanchor="center", text=label,
+                               showarrow=False, font=font)
+    else:
+        fig.add_shape(type="line", x0=0, x1=1, xref="paper", y0=y, y1=y, layer="below", line=line)
+        if label:
+            left = label_side == "left"
+            fig.add_annotation(x=0.01 if left else 1, xref="paper", y=y, xanchor="left" if left else "right",
+                               yanchor="bottom", text=label, showarrow=False, font=font)
+
+
+WEEKDAY_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+
+
+def calendar_heatmap(daily: pd.DataFrame, t: dict, *, hover: list[str], value_col: str = "rev",
+                     scale: float = 1e6, height: int = 206) -> tuple[go.Figure, int]:
+    """Lịch nhiệt: mỗi cột một tuần (thứ Hai đầu tuần), mỗi hàng một thứ, màu = doanh thu ngày."""
+    idx = pd.DatetimeIndex(daily.index)
+    wk = idx - pd.to_timedelta(idx.weekday, unit="D")
+    weeks = list(pd.DatetimeIndex(wk.unique()).sort_values())
+    col = {w: i for i, w in enumerate(weeks)}
+    z = np.full((7, len(weeks)), np.nan)
+    text = np.full((7, len(weeks)), "", dtype=object)
+    vals = daily[value_col].to_numpy(dtype=float) / scale
+    for k, (day, w) in enumerate(zip(idx, wk)):
+        z[day.weekday(), col[w]] = vals[k]
+        text[day.weekday(), col[w]] = hover[k]
+    ticks, labels = [], []
+    for m in pd.date_range(idx[0].replace(day=1), idx[-1], freq="MS"):
+        first = max(m, idx[0])
+        w = first - pd.Timedelta(days=first.weekday())
+        if w in col and (not ticks or col[w] - ticks[-1] >= 3):
+            ticks.append(col[w])
+            labels.append(f"Thg {m.month}")
+    fig = go.Figure(go.Heatmap(
+        z=z, x=list(range(len(weeks))), y=WEEKDAY_SHORT, colorscale=SEQ_BLUE, zmin=0, xgap=3, ygap=3,
+        hoverongaps=False, hovertext=text, hovertemplate="%{hovertext}<extra></extra>",
+        colorbar=dict(title=dict(text="tr ₫", side="top", font=dict(size=11, color=t["ink2"])), thickness=10,
+                      len=1.0, outlinewidth=0, tickfont=dict(size=11, color=t["ink2"]))))
+    fig.update_layout(**_base(t, height, margin=dict(t=26, r=8)))
+    fig.update_xaxes(tickvals=ticks, ticktext=labels, side="top", showgrid=False, zeroline=False, ticks="",
+                     fixedrange=True, range=[-0.6, len(weeks) - 0.4], tickfont=dict(size=12, color=t["ink2"]),
+                     automargin=True, ticklabeloverflow="allow")
+    fig.update_yaxes(autorange="reversed", showgrid=False, zeroline=False, ticks="", fixedrange=True,
+                     tickfont=dict(size=12, color=t["ink2"]), ticksuffix=" ", automargin=True)
+    return fig, len(weeks)
+
+
+def waterfall_h(steps: list[tuple[str, float, str, str]], t: dict, *, texts: list[str],
+                hover: list[str]) -> go.Figure:
+    """Thác nước ngang: steps = (nhãn, giá trị, 'total' | 'minus', màu). Đoạn nối 1px giữa các bước."""
+    labels, bases, lengths, colors, levels = [], [], [], [], []
+    level = 0.0
+    for label, value, kind, color in steps:
+        if kind == "total":
+            bases.append(0.0)
+            level = value
+        else:
+            level -= value
+            bases.append(level)
+        lengths.append(value)
+        labels.append(label)
+        colors.append(color)
+        levels.append(level)
+    n = len(steps)
+    fig = go.Figure(go.Bar(
+        y=labels, x=lengths, base=bases, orientation="h", width=0.56, text=texts, textposition="outside",
+        cliponaxis=False, textfont=dict(size=12.5, color=t["ink"]),
+        marker=dict(color=colors, cornerradius=4, line=dict(width=0)),
+        hovertext=hover, hovertemplate="%{hovertext}<extra></extra>"))
+    for i in range(n - 1):
+        fig.add_shape(type="line", x0=levels[i], x1=levels[i], y0=i + 0.28, y1=i + 0.72, xref="x", yref="y",
+                      line=dict(color=t["axis"], width=1))
+    top = max(b + v for b, v in zip(bases, lengths)) or 1.0
+    fig.update_layout(**_base(t, 40 * n + 16, margin=dict(r=16)), bargap=0.3)
+    fig.update_xaxes(visible=False, range=[0, top * 1.24], fixedrange=True)
+    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", showline=True, linecolor=t["axis"],
+                     tickfont=dict(size=12.5, color=t["ink"]), automargin=True, fixedrange=True, ticksuffix="  ")
+    return fig
+
+
+def diverging_columns(labels: list[str], values: list[float], t: dict, *, texts: list[str], hover: list[str],
+                      pos_color: str = UP_COLOR, neg_color: str = DOWN_COLOR, height: int = 300) -> go.Figure:
+    """Cột tăng/giảm quanh mốc 0 (đơn vị %): tăng một màu, giảm một màu, nhãn chọn lọc."""
+    vals = [v * 100 for v in values]
+    fig = go.Figure(go.Bar(
+        x=labels, y=vals, width=0.5, text=texts, textposition="outside", cliponaxis=False, constraintext="none",
+        textfont=dict(size=12.5, color=t["ink"]),
+        marker=dict(color=[pos_color if v >= 0 else neg_color for v in vals], cornerradius=4, line=dict(width=0)),
+        hovertext=hover, hovertemplate="%{hovertext}<extra></extra>"))
+    lo, hi = min(0.0, min(vals)), max(0.0, max(vals))
+    pad = (hi - lo) * 0.16 or 1.0
+    fig.update_layout(**_base(t, height, margin=dict(t=14, r=8)))
+    fig.update_xaxes(type="category", showgrid=False, showline=False, ticks="", fixedrange=True,
+                     tickfont=dict(size=12, color=t["ink2"]), automargin=True)
+    fig.update_yaxes(range=[lo - pad, hi + pad], ticksuffix="%", tickformat=",.0f", showgrid=True, gridcolor=t["grid"],
+                     zeroline=True, zerolinecolor=t["axis"], zerolinewidth=1, fixedrange=True,
+                     tickfont=dict(size=12, color=t["ink2"]), automargin=True)
+    return fig
+
+
+def box_h(stats: pd.DataFrame, colors: dict, t: dict, *, hover: list[str], scale: float = 1e3,
+          ref: tuple[str, float] | None = None, x_title: str = "") -> go.Figure:
+    """Hộp ngang tính sẵn: râu 5%–95%, hộp 25%–75%, vạch trung vị, ◆ trung bình. Màu theo kênh."""
+    names = [n for n in colors if n in stats.index]
+    st_ = stats.loc[names] / scale
+    fig = go.Figure()
+    for n in names:
+        r = st_.loc[n]
+        fig.add_trace(go.Box(
+            y=[n], q1=[r["q1"]], median=[r["median"]], q3=[r["q3"]], lowerfence=[r["p05"]], upperfence=[r["p95"]],
+            orientation="h", name=n, width=0.46, whiskerwidth=0.5, fillcolor=_rgba(colors[n], 0.16),
+            line=dict(color=colors[n], width=2), hoverinfo="skip", showlegend=False))
+    fig.add_trace(go.Scatter(
+        y=names, x=st_["mean"], mode="markers", hoverinfo="skip", showlegend=False,
+        marker=dict(symbol="diamond", size=11, color=[colors[n] for n in names], line=dict(width=2, color=t["surface"]))))
+    fig.add_trace(go.Bar(
+        y=names, x=(st_["p95"] - st_["p05"]).tolist(), base=st_["p05"].tolist(), orientation="h", width=0.7,
+        marker=dict(color="rgba(0,0,0,0)"), hovertext=hover, hovertemplate="%{hovertext}<extra></extra>",
+        showlegend=False))
+    if ref:
+        _ref_line(fig, t, x=ref[1] / scale, label=ref[0])
+    fig.update_layout(**_base(t, 58 * len(names) + (64 if ref else 40), margin=dict(t=30 if ref else 8, r=16)))
+    fig.update_xaxes(showgrid=True, gridcolor=t["grid"], zeroline=False, ticks="", tickformat=",.0f", fixedrange=True,
+                     rangemode="tozero", tickfont=dict(size=12, color=t["ink2"]), automargin=True,
+                     title=dict(text=x_title, font=dict(size=12, color=t["ink2"]), standoff=6))
+    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont=dict(size=12.5, color=t["ink"]),
+                     automargin=True, fixedrange=True, ticksuffix="  ")
+    return fig
+
+
+def hour_profile(wide: pd.DataFrame, colors: dict, t: dict, *, height: int = 330) -> go.Figure:
+    """Tỷ trọng đơn theo giờ trong ngày, mỗi kênh một đường (cộng lại 100% trong từng kênh)."""
+    names = [n for n in colors if n in wide.columns]
+    x = [f"{h}h" for h in wide.index]
+    fig = go.Figure()
+    for n in names:
+        fig.add_trace(go.Scatter(x=x, y=wide[n], name=n, mode="lines", line=dict(color=colors[n], width=2),
+                                 hovertemplate=f"{html.escape(n)}: %{{y:.1f}}%<extra></extra>"))
+    fig.update_layout(**_base(t, height, legend=len(names) > 1), hovermode="x unified")
+    fig.update_xaxes(type="category", tickvals=[f"{h}h" for h in range(0, 24, 3)], showgrid=False, showline=True,
+                     linecolor=t["axis"], ticks="", tickfont=dict(size=12, color=t["ink2"]), fixedrange=True,
+                     automargin=True,
+                     showspikes=True, spikemode="across", spikethickness=1, spikecolor=t["axis"], spikedash="solid")
+    fig.update_yaxes(ticksuffix="%", tickformat=",.0f", rangemode="tozero", showgrid=True, gridcolor=t["grid"],
+                     zeroline=False, ticks="", tickfont=dict(size=12, color=t["ink2"]), fixedrange=True,
+                     automargin=True, title=dict(text="% số đơn của kênh", font=dict(size=12, color=t["ink2"]), standoff=8))
+    return fig
+
+
+def concentration_curve(df: pd.DataFrame, t: dict, *, class_colors: dict, class_names: dict, hover: list[str],
+                        height: int = 340) -> go.Figure:
+    """Đường Pareto: % số mặt hàng (xếp theo doanh thu giảm dần) → % doanh thu cộng dồn, điểm tô theo nhóm ABC."""
+    fig = go.Figure()
+    fig.add_shape(type="line", x0=0, y0=0, x1=100, y1=100, layer="below",
+                  line=dict(color=t["axis"], width=1.5, dash="6px,4px"))
+    fig.add_annotation(x=74, y=58, text="Nếu chia đều", showarrow=False, textangle=0,
+                       font=dict(size=12, color=t["ink2"]))
+    _ref_line(fig, t, y=80, label="80% doanh thu", label_side="left")
+    xs = [0.0] + (df["pct_items"] * 100).tolist()
+    ys = [0.0] + (df["cum"] * 100).tolist()
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=t["neutral"], width=2), fill="tozeroy",
+                             fillcolor=_rgba(t["neutral"], 0.08), hoverinfo="skip", showlegend=False))
+    hv = pd.Series(hover, index=df.index)
+    for cls in ("A", "B", "C"):
+        sub = df[df["abc"] == cls]
+        if sub.empty:
+            continue
+        fig.add_trace(go.Scatter(
+            x=sub["pct_items"] * 100, y=sub["cum"] * 100, mode="markers", name=class_names[cls],
+            marker=dict(size=10, color=class_colors[cls], line=dict(width=2, color=t["surface"])),
+            hovertext=hv.loc[sub.index].tolist(), hovertemplate="%{hovertext}<extra></extra>"))
+    fig.update_layout(**_base(t, height, legend=True))
+    fig.update_xaxes(range=[0, 101], ticksuffix="%", tickformat=",.0f", showgrid=True, gridcolor=t["grid"],
+                     zeroline=False, showline=True, linecolor=t["axis"], ticks="", fixedrange=True, automargin=True,
+                     tickfont=dict(size=12, color=t["ink2"]),
+                     title=dict(text="% số mặt hàng (bán chạy nhất trước)", font=dict(size=12, color=t["ink2"]), standoff=6))
+    fig.update_yaxes(range=[0, 104], ticksuffix="%", tickformat=",.0f", showgrid=True, gridcolor=t["grid"],
+                     zeroline=False, ticks="", fixedrange=True, tickfont=dict(size=12, color=t["ink2"]), automargin=True,
+                     title=dict(text="% doanh thu cộng dồn", font=dict(size=12, color=t["ink2"]), standoff=8))
+    return fig
+
+
+def bubble(df: pd.DataFrame, t: dict, *, x: str, y: str, size: str, hover: list[str], x_title: str, y_title: str,
+           group: str | None = None, colors: dict | None = None, label_col: str | None = None,
+           label_rows=None, ref: tuple[str, float] | None = None, x_tickformat: str = ",.0f",
+           y_tickformat: str = ",.0f", y_suffix: str = "", height: int = 380, max_px: float = 44) -> go.Figure:
+    """Biểu đồ bóng: vị trí theo x/y, diện tích bóng theo `size`; nhãn tên chỉ cho vài điểm chọn lọc."""
+    s = df[size].clip(lower=0).astype(float)
+    px = 10 + np.sqrt(s / (s.max() or 1)) * (max_px - 10)
+    hv = pd.Series(hover, index=df.index)
+    keep = set(label_rows) if label_rows is not None else set()
+    xr = (df[x].max() - df[x].min()) or 1.0
+    yr = (df[y].max() - df[y].min()) or 1.0
+    pos = {}
+    for i in sorted(keep, key=lambda k: (df.at[k, x], -df.at[k, y])):   # nhãn gần nhau → đặt bên dưới
+        crowded = any(abs(df.at[i, x] - df.at[j, x]) / xr < 0.16 and abs(df.at[i, y] - df.at[j, y]) / yr < 0.2
+                      and pos[j] == "top center" for j in pos)
+        pos[i] = "bottom center" if crowded else "top center"
+    groups = [(None, df.index)] if group is None else [(g, df.index[df[group] == g]) for g in colors if (df[group] == g).any()]
+    fig = go.Figure()
+    for g, idx in groups:
+        sub = df.loc[idx]
+        color = t["neutral"] if g is None else colors[g]
+        texts = [str(sub.at[i, label_col]) if (label_col and i in keep) else "" for i in idx]
+        fig.add_trace(go.Scatter(
+            x=sub[x], y=sub[y], mode="markers+text", name=g or "", showlegend=g is not None, text=texts,
+            textposition=[pos.get(i, "top center") for i in idx], textfont=dict(size=11.5, color=t["ink2"]),
+            cliponaxis=False,
+            marker=dict(size=px.loc[idx], color=color, opacity=0.85, line=dict(width=2, color=t["surface"])),
+            hovertext=hv.loc[idx].tolist(), hovertemplate="%{hovertext}<extra></extra>"))
+    if ref:
+        _ref_line(fig, t, y=ref[1], label=ref[0])
+    fig.update_layout(**_base(t, height, legend=group is not None, margin=dict(r=16)))
+    ylo, yhi = min(df[y].min(), ref[1] if ref else df[y].min()), max(df[y].max(), ref[1] if ref else df[y].max())
+    ypad = (yhi - ylo) * 0.22 or 1.0
+    fig.update_yaxes(range=[max(0.0, ylo - ypad), yhi + ypad])
+    fig.update_xaxes(showgrid=True, gridcolor=t["grid"], zeroline=False, showline=True, linecolor=t["axis"], ticks="",
+                     range=[df[x].min() - xr * 0.12, df[x].max() + xr * 0.12],
+                     tickformat=x_tickformat, fixedrange=True, tickfont=dict(size=12, color=t["ink2"]), automargin=True,
+                     title=dict(text=x_title, font=dict(size=12, color=t["ink2"]), standoff=6))
+    fig.update_yaxes(showgrid=True, gridcolor=t["grid"], zeroline=False, ticks="", tickformat=y_tickformat,
+                     ticksuffix=y_suffix, fixedrange=True, automargin=True,
+                     tickfont=dict(size=12, color=t["ink2"]),
+                     title=dict(text=y_title, font=dict(size=12, color=t["ink2"]), standoff=8))
     return fig
 
 

@@ -388,3 +388,99 @@ def product_pairs(lines: pd.DataFrame, top: int = 8) -> pd.DataFrame:
     rows = [{"a": a, "b": b, "orders": n, "share_of_a": n / item_n[a], "share_of_b": n / item_n[b]}
             for (a, b), n in pair_n.most_common(top)]
     return pd.DataFrame(rows, columns=["a", "b", "orders", "share_of_a", "share_of_b"])
+
+
+# ----------------------------------------------------------------------------- phân tích bổ sung
+def daily_revenue(lines: pd.DataFrame, p: Period) -> pd.DataFrame:
+    """Doanh thu thuần và số đơn thành công của từng ngày trong kỳ (ngày không có đơn = 0)."""
+    ok = success(lines)
+    days = pd.date_range(p.start.normalize(), p.end.normalize(), freq="D")
+    rev = ok.groupby("order_date")["amount"].sum()
+    n = ok[["channel", "order_id", "order_date"]].drop_duplicates().groupby("order_date").size()
+    return pd.DataFrame({"rev": rev.reindex(days).fillna(0.0).to_numpy(),
+                         "orders": n.reindex(days).fillna(0).astype(int).to_numpy()}, index=days)
+
+
+def revenue_bridge(lines: pd.DataFrame) -> dict:
+    """Từ giá trị niêm yết của mọi đơn đặt đến doanh thu thuần: trừ giảm giá, đơn hủy, hoàn trả."""
+    gross = float((lines["quantity"] * lines["list_price"]).sum())
+    paid = float(lines["amount"].sum())
+    by_status = lines.groupby("status")["amount"].sum()
+    cancelled = float(by_status.get("Đã hủy", 0.0))
+    returned = float(by_status.get("Hoàn trả", 0.0))
+    net = float(success(lines)["amount"].sum())
+    return dict(gross=gross, discount=gross - paid, cancelled=cancelled, returned=returned,
+                other=paid - cancelled - returned - net, net=net)
+
+
+def period_growth(lines: pd.DataFrame, p: Period) -> tuple[pd.DataFrame, str | None]:
+    """Doanh thu thuần từng kỳ trọn vẹn và mức thay đổi so với kỳ liền trước.
+    Theo tháng nếu có >= 3 tháng trọn vẹn, không thì theo tuần (>= 3 tuần); không đủ thì trả về bảng rỗng."""
+    for grain in ("Tháng", "Tuần"):
+        periods = periods_for(p, grain)
+        if len(periods) >= 3:
+            ok = success(lines)
+            rev = ok.groupby(period_key(ok["order_date"], grain))["amount"].sum().reindex(periods).fillna(0.0)
+            out = pd.DataFrame({"rev": rev, "prev": rev.shift(1)})
+            out["growth"] = out["rev"] / out["prev"].replace(0, np.nan) - 1
+            return out.iloc[1:], grain
+    return pd.DataFrame(columns=["rev", "prev", "growth"]), None
+
+
+def order_value_stats(lines: pd.DataFrame, groups: list[str]) -> pd.DataFrame:
+    """Phân bố giá trị đơn thành công theo kênh: phân vị 5–25–50–75–95, trung bình, số đơn."""
+    ok = success(lines)
+    v = ok.groupby(["channel", "order_id"], observed=True)["amount"].sum().reset_index()
+    rows = []
+    for g in groups:
+        s = v.loc[v["channel"] == g, "amount"]
+        if len(s) < 5:
+            continue
+        q = s.quantile([0.05, 0.25, 0.5, 0.75, 0.95])
+        rows.append(dict(channel=g, orders=len(s), p05=q[0.05], q1=q[0.25], median=q[0.5], q3=q[0.75],
+                         p95=q[0.95], mean=float(s.mean())))
+    cols = ["orders", "p05", "q1", "median", "q3", "p95", "mean"]
+    return pd.DataFrame(rows).set_index("channel")[cols] if rows else pd.DataFrame(columns=cols)
+
+
+def overall_median_order(lines: pd.DataFrame) -> float:
+    ok = success(lines)
+    v = ok.groupby(["channel", "order_id"], observed=True)["amount"].sum()
+    return float(v.median()) if len(v) else float("nan")
+
+
+def basket_size_share(lines: pd.DataFrame, groups: list[str]) -> pd.DataFrame:
+    """Tỷ trọng đơn thành công theo số sản phẩm trong đơn (1 / 2 / 3+), từng kênh."""
+    ok = success(lines)
+    q = ok.groupby(["channel", "order_id"], observed=True)["quantity"].sum().reset_index()
+    q["bucket"] = pd.cut(q["quantity"], [0, 1, 2, np.inf], labels=BASKET_LABELS)
+    t = q.groupby(["channel", "bucket"], observed=False).size().unstack("bucket").reindex(groups).dropna(how="all")
+    return t.div(t.sum(axis=1), axis=0)
+
+
+BASKET_LABELS = ["1 sản phẩm", "2 sản phẩm", "3+ sản phẩm"]
+
+
+def concentration(lines: pd.DataFrame, key: str = "product_name") -> pd.DataFrame:
+    """Đường tập trung doanh thu (Pareto) và phân nhóm ABC: A = 80% doanh thu đầu, B = 15% tiếp, C = phần còn lại."""
+    ok = success(lines)
+    s = ok.groupby(key)["amount"].sum().sort_values(ascending=False)
+    s = s[s > 0]
+    if s.empty:
+        return pd.DataFrame(columns=["name", "rev", "share", "cum", "rank", "pct_items", "abc"])
+    df = pd.DataFrame({"name": s.index, "rev": s.to_numpy()})
+    df["share"] = df["rev"] / df["rev"].sum()
+    df["cum"] = df["share"].cumsum()
+    df["rank"] = np.arange(1, len(df) + 1)
+    df["pct_items"] = df["rank"] / len(df)
+    before = df["cum"] - df["share"]
+    df["abc"] = np.where(before < 0.8 - 1e-9, "A", np.where(before < 0.95 - 1e-9, "B", "C"))
+    return df
+
+
+def hour_profile(lines: pd.DataFrame, groups: list[str]) -> pd.DataFrame:
+    """% số đơn đặt theo giờ trong ngày của từng kênh (mỗi cột cộng lại 100%)."""
+    o = lines.drop_duplicates(["channel", "order_id"])
+    h = (o.groupby([o["order_datetime"].dt.hour, "channel"], observed=True).size().unstack("channel")
+         .reindex(index=range(24), columns=groups).fillna(0))
+    return h.div(h.sum(axis=0).replace(0, np.nan), axis=1) * 100

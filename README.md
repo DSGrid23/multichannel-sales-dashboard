@@ -2,7 +2,7 @@
 
 Dự án này gom file export **thô** từ Shopee, TikTok Shop, Lazada, Website và 3 nền tảng quảng cáo (Facebook, Google, TikTok), làm sạch và hợp nhất chúng. Kết quả là một dashboard **nhiều trang**, có **bản đồ 34 tỉnh/thành bấm chọn được** và **cập nhật lại được mỗi khi có file mới**. Giao diện lấy cảm hứng từ AdminLTE.
 
-> Đây là dự án demo. Toàn bộ dữ liệu trong repo là dữ liệu mô phỏng, được cố ý làm "bẩn" để giống file export thực tế.
+> Đây là dự án demo. Toàn bộ dữ liệu trong repo là dữ liệu mô phỏng, được cố ý làm "bẩn" để giống file export thực tế. Khác biệt giữa các kênh (giờ mua, số sản phẩm mỗi đơn, mức giảm giá, vùng mạnh) là giả định mô phỏng trong `scripts/generate_sample_data.py`, không phải số liệu thị trường.
 
 **Demo trực tuyến:** https://multichannel-sales-dashboard.streamlit.app
 
@@ -12,14 +12,16 @@ Dự án này gom file export **thô** từ Shopee, TikTok Shop, Lazada, Website
 
 | Trang | Nội dung |
 |---|---|
-| Tổng quan | KPI (doanh thu, đơn, AOV, hủy/hoàn, chi phí QC, MER), xu hướng theo kênh, nhận định tự động, top sản phẩm/tỉnh |
-| Kênh bán | Bảng hiệu quả từng kênh, tỷ trọng theo thời gian, giá trị đơn, khung giờ đặt hàng, hủy & hoàn |
-| Sản phẩm | Doanh thu theo danh mục, cơ cấu danh mục trong từng kênh, top 10, sản phẩm thường mua cùng nhau, bảng chi tiết |
+| Tổng quan | KPI (doanh thu, đơn, AOV, hủy/hoàn, chi phí QC, MER), xu hướng theo kênh, nhận định tự động, lịch doanh thu theo ngày, thác nước từ giá niêm yết đến doanh thu thuần, tăng trưởng so với tháng trước, top sản phẩm/tỉnh |
+| Kênh bán | Bảng hiệu quả từng kênh, tỷ trọng theo thời gian, phân bố giá trị đơn (box plot), giờ mua sắm của từng kênh, số sản phẩm mỗi đơn, khung giờ đặt hàng, hủy & hoàn |
+| Sản phẩm | Doanh thu theo danh mục, cơ cấu danh mục trong từng kênh, phân nhóm ABC (đường Pareto), giá bán và số lượng (biểu đồ bóng), top 10, sản phẩm thường mua cùng nhau, bảng chi tiết |
 | Khu vực | **Bản đồ 34 tỉnh/thành: bấm vào tỉnh để lọc**, thẻ chi tiết tỉnh, top tỉnh, cơ cấu kênh theo vùng, bảng 34 tỉnh |
-| Quảng cáo | Chi phí, CTR, CPC, ROAS theo nền tảng/chiến dịch, đối chiếu với MER (doanh thu thực ÷ chi phí) |
+| Quảng cáo | Chi phí, CTR, CPC, ROAS theo nền tảng/chiến dịch, chi phí và ROAS từng chiến dịch (biểu đồ bóng), cơ cấu chi phí theo nền tảng, đối chiếu với MER (doanh thu thực ÷ chi phí) |
 | Chất lượng dữ liệu | Luồng xử lý, nhật ký từng lỗi đã sửa, ví dụ trước/sau, danh sách file đã đọc |
 | Cập nhật dữ liệu | Tải file mới, xem dữ liệu đã thay đổi gì, tải bộ dữ liệu sạch (Excel/CSV) |
 | Hướng dẫn | Cách đọc dashboard, định nghĩa chỉ số, quy trình cập nhật |
+
+**Các dạng biểu đồ:** đường xu hướng, cột chồng 100%, thanh ngang có đường tham chiếu, thác nước, lịch nhiệt theo ngày, cột tăng/giảm, heatmap, hộp phân bố (box plot), đường Pareto/ABC, biểu đồ bóng và bản đồ tỉnh/thành. Phần lớn biểu đồ có nhãn số hoặc mục *Bảng số liệu* đi kèm; bảng màu đã được kiểm tra cho người mù màu.
 
 **Bộ lọc** nằm ở đầu mỗi trang phân tích: thời gian, kênh, danh mục, vùng, sản phẩm, tỉnh/thành. Trang Quảng cáo có thêm lọc theo nền tảng và chiến dịch. Bộ lọc **được giữ nguyên khi chuyển trang**. Khi chọn một khoảng ngắn hơn toàn bộ dữ liệu, các chỉ số hiện thêm mức thay đổi so với kỳ trước.
 
@@ -60,7 +62,14 @@ Mỗi kênh xuất file theo một kiểu riêng nên không thể ghép thẳng
 |---|---|
 | ![Quảng cáo](docs/screenshots/05_quang_cao.png) | ![Chất lượng dữ liệu](docs/screenshots/06_chat_luong_du_lieu.png) |
 
-Thử tính năng cập nhật ngay trên app: vào trang **Cập nhật dữ liệu** → bấm **Thử với file mẫu 01–13/12/2026**.
+## Cập nhật bằng file mới
+
+Vào trang **Cập nhật dữ liệu**, tải lên file CSV/Excel cùng định dạng với file export (giống các file trong `data/raw/` và `sample_updates/`). Hoặc bấm **Thử với file mẫu 01–13/12/2026** để xem ngay.
+
+- Kênh được nhận diện theo **tên cột**, không theo tên file. Đổi tên file, dòng tiêu đề lệch xuống vài dòng hay có thêm cột lạ vẫn đọc được.
+- Mọi trang, bộ lọc và bản đồ cập nhật ngay. File chồng lấn ngày không gây trùng, trạng thái đơn lấy theo file mới nhất.
+- File không khớp mẫu nào được báo tên và bỏ qua. Dòng có SKU chưa có trong `data/master/products.csv` bị loại và được báo số dòng.
+- Trên bản demo online, file tải lên chỉ có tác dụng trong phiên của người tải và mất khi tải lại trang. Muốn cập nhật cho mọi người, thêm file vào `data/raw/` của repo; Streamlit Cloud tự chạy lại với dữ liệu mới.
 
 ## Chạy trên máy
 
@@ -104,6 +113,7 @@ Bộ kiểm thử kiểm tra các điểm sau:
 - Ngày kiểu Mỹ không bị đảo ngày/tháng.
 - Mọi tỉnh/thành đều quy về 34 đơn vị hành chính mới, và bản đồ có đúng 34 tỉnh/thành.
 - Bộ lọc kết hợp nhiều tiêu chí cho kết quả đúng.
+- Thác nước từ giá niêm yết khớp đúng doanh thu thuần, các tỷ trọng cộng đủ 100%, phân nhóm ABC đúng ngưỡng 80%.
 - File mới cập nhật đúng trạng thái đơn hàng.
 
 ## Deploy lên Streamlit Community Cloud

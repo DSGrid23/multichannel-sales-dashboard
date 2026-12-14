@@ -254,8 +254,9 @@ def sidebar_foot(text: str) -> None:
     st.html(f'<div class="sb-foot">{_md(text)}</div>')
 
 
-def footer(left: str, right: str) -> None:
-    st.html(f'<div class="lte-foot"><span>{_md(left)}</span><span>{_md(right)}</span></div>')
+def footer(left: str, right: str = "") -> None:
+    right_html = f"<span>{_md(right)}</span>" if right else ""
+    st.html(f'<div class="lte-foot"><span>{_md(left)}</span>{right_html}</div>')
 
 
 def delta_info(cur, prev, kind: str = "pct", higher_is_better: bool | None = True):
