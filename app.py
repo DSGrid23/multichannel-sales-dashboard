@@ -512,9 +512,7 @@ def page_overview() -> None:
         if day is not None and day in daily.index:
             day_detail(lines, daily, day)
         else:
-            top = daily["rev"].nlargest(3)
-            st.caption("Ngày cao nhất: " + " · ".join(f"{d:%d/%m} ({fmt_vnd(v)})" for d, v in top.items() if v > 0)
-                       + ". Màu càng đậm doanh thu càng cao; ô trống là ngày nằm ngoài khoảng chọn. "
+            st.caption("Màu càng đậm doanh thu càng cao; ô trống là ngày nằm ngoài khoảng chọn. "
                        "Bấm vào một ngày để xem kênh và sản phẩm của ngày đó.")
         tbl = daily.assign(rev=(daily["rev"] / 1e6).round(1)).reset_index(names="date")
         tbl.insert(1, "Thứ", [mx.WEEKDAYS[d.weekday()] for d in tbl["date"]])
@@ -538,9 +536,7 @@ def page_overview() -> None:
             hover = [f"<b>{name}</b><br>{txt} · {fmt_pct(v / gross)} giá trị niêm yết"
                      for (name, v, _, _), txt in zip(steps, texts)]
             plot(ch.waterfall_h(steps, T, texts=texts, hover=hover), "ov_bridge")
-            st.caption(f"Giá trị niêm yết = số lượng × giá niêm yết của mọi đơn đặt. Khách được giảm "
-                       f"{fmt_pct(b['discount'] / gross)}; đơn hủy và hoàn trả lấy đi thêm "
-                       f"{fmt_pct((b['cancelled'] + b['returned']) / gross)}.")
+            st.caption("Giá trị niêm yết = số lượng × giá niêm yết của mọi đơn đặt.")
     with c6:
         growth, g_grain = mx.period_growth(lines, F.period)
         unit = "tháng" if g_grain == "Tháng" else "tuần"
@@ -562,11 +558,8 @@ def page_overview() -> None:
                 hover = [f"<b>{name(d)}</b><br>Doanh thu: {fmt_vnd(r.rev)}<br>{unit.capitalize()} trước: "
                          f"{fmt_vnd(r.prev)}<br>Thay đổi: {signed(r.growth)}" for d, r in growth.iterrows()]
                 plot(ch.diverging_columns(labels, growth["growth"].tolist(), T, texts=texts, hover=hover), "ov_growth")
-                lo = growth["growth"].idxmin()
-                worst = (f"Giảm sâu nhất: {name(lo).lower()} ({signed(growth.loc[lo, 'growth'])})."
-                         if growth.loc[lo, "growth"] < 0 else f"Không có {unit} nào giảm so với {unit} trước.")
                 st.caption(f"Xanh = tăng, đỏ = giảm so với {unit} liền trước; nhãn ở {unit} tăng mạnh nhất, giảm mạnh "
-                           f"nhất và gần nhất. {worst}")
+                           "nhất và gần nhất.")
 
     c3, c4 = st.columns(2, gap="medium")
     with c3:
@@ -698,7 +691,7 @@ def page_channels() -> None:
                 plot_pick(ch.box_h(stats, CH_COLORS, T, hover=hover, sel=sel("channel"),
                                    ref=(f"Trung vị chung {fmt_vnd(med_all)}", med_all)), "xf_ch_box", "channel")
                 st.caption("Hộp = 50% đơn ở giữa, vạch trong hộp = trung vị, râu = 5%–95% số đơn, ◆ = giá trị đơn "
-                           "trung bình (AOV). Trung bình cao hơn trung vị vì có ít đơn rất lớn.")
+                           "trung bình (AOV).")
                 tbl = (stats[["orders", "p05", "q1", "median", "q3", "p95", "mean"]] / [1, 1e3, 1e3, 1e3, 1e3, 1e3, 1e3])
                 table_expander(tbl.round(0).reset_index(names="Kênh"), {
                     "orders": MONEY("Số đơn", format="localized"), "p05": MONEY("5% (ngh ₫)", format="localized"),
@@ -711,9 +704,7 @@ def page_channels() -> None:
         with ui.card("hour_profile", "Giờ mua sắm của từng kênh", icon="nightlife", sub="% số đơn của kênh"):
             prof = mx.hour_profile(lines, list(sc.index))
             plot(ch.hour_profile(prof, CH_COLORS, T), "ch_hour_profile")
-            evening = prof.loc[19:23].sum()
-            st.caption("Mỗi đường cộng lại 100%. Tỷ trọng đơn đặt 19h–23h: "
-                       + " · ".join(f"{c} {fmt_pct(v / 100, 0)}" for c, v in evening.items()) + ".")
+            st.caption("Mỗi đường cộng lại 100%.")
             table_expander(prof.round(1).reset_index(names="Giờ"),
                            {c: MONEY(c, format="%.1f%%") for c in prof.columns})
     with c6:
@@ -722,20 +713,12 @@ def page_channels() -> None:
             basket = mx.basket_size_share(lx, list(scx.index))
             plot_pick(ch.share_hbars(basket, dict(zip(mx.BASKET_LABELS, ch.ORDINAL_BLUE)), T, sel=sel("channel")),
                       "xf_ch_basket", "channel")
-            multi = 1 - basket["1 sản phẩm"]
-            if len(multi) > 1:
-                st.caption(f"Đơn từ 2 sản phẩm trở lên: cao nhất ở {multi.idxmax()} ({fmt_pct(multi.max(), 0)}), "
-                           f"thấp nhất ở {multi.idxmin()} ({fmt_pct(multi.min(), 0)}).")
-            elif len(multi):
-                st.caption(f"Đơn từ 2 sản phẩm trở lên chiếm {fmt_pct(multi.iloc[0], 0)} số đơn của {multi.index[0]}.")
 
     c3, c4 = st.columns([1.45, 1], gap="medium")
     with c3:
         with ui.card("hours", "Khung giờ đặt hàng", icon="schedule", sub="số đơn đặt"):
             z = mx.weekday_hour(lines)
             plot(ch.heatmap(z, T, hover="%{y}, %{x}: %{z} đơn", colorbar_title="Số đơn", height=300), "ch_hours")
-            peak = z.stack().idxmax()
-            st.caption(f"Cao điểm: {peak[0]}, khoảng {peak[1]} — các ngày sale đôi có thêm đỉnh lúc 0h.")
     with c4:
         with ui.card("bad", "Tỷ lệ hủy & hoàn theo kênh", icon="assignment_return", outline="danger",
                      pick="Bấm để lọc"):
@@ -813,9 +796,6 @@ def page_products() -> None:
                 plot_pick(ch.concentration_curve(conc, T, class_colors=dict(zip("CBA", ch.ORDINAL_BLUE)),
                                                  class_names=names, hover=hover, sel=sel("product")),
                           "xf_pr_abc", "product")
-                a = conc[conc["abc"] == "A"]
-                st.caption(f"{len(a)}/{len(conc)} sản phẩm (nhóm A) tạo ra {fmt_pct(a['share'].sum(), 0)} doanh thu: "
-                           "ưu tiên tồn kho và quảng cáo cho nhóm này; nhóm C nên xem lại giá hoặc gộp combo.")
                 table_expander(conc[["rank", "name", "rev", "share", "cum", "abc"]], {
                     "rank": MONEY("Hạng", format="%d"), "name": "Sản phẩm",
                     "rev": MONEY("Doanh thu (₫)", format="localized"), "share": MONEY("Tỷ trọng", format="percent"),
@@ -859,9 +839,8 @@ def page_products() -> None:
                                                                            max_value=int(pairs["orders"].max()), format="%d"),
                                  "share_of_a": MONEY("% đơn có A", format="percent", width="small"),
                              })
-                st.caption("Gợi ý tạo combo hoặc bán kèm (cross-sell): ví dụ đặt B ở trang sản phẩm A. "
-                           + ("Bấm lại sản phẩm đang chọn trên biểu đồ để xem mọi cặp." if focus else
-                              "Bấm một sản phẩm trên biểu đồ để xem sản phẩm hay mua kèm với nó."))
+                st.caption("Bấm lại sản phẩm đang chọn trên biểu đồ để xem mọi cặp." if focus else
+                           "Bấm một sản phẩm trên biểu đồ để xem sản phẩm hay mua kèm với nó.")
 
     with ui.card("ptable", "Bảng chi tiết sản phẩm", icon="table_chart", badge=f"{len(pt)} sản phẩm"):
         st.dataframe(pt, hide_index=True, width="stretch", height=36 * (min(len(pt), 18) + 1) + 3,
@@ -1016,11 +995,8 @@ def page_customers() -> None:
                 st.info("Chưa đủ kỳ trọn vẹn để vẽ.")
             else:
                 plot(ch.stacked_columns(wide, CUSTOMER_COLORS, T, y_title="triệu ₫", **trend_x(grain)), "cu_newret")
-                share = (wide["Khách quay lại"] / wide.sum(axis=1).replace(0, float("nan"))).dropna()
-                trend = (f"Tỷ trọng từ khách quay lại: {fmt_pct(share.iloc[0], 0)} ở kỳ đầu → {fmt_pct(share.iloc[-1], 0)} "
-                         "ở kỳ gần nhất (khách tích lũy dần theo thời gian). ") if len(share) >= 2 else ""
-                st.caption(trend + f"{fmt_pct(k['coverage'], 0)} doanh thu có mã người mua; phần còn lại là đơn qua "
-                           "hotline hoặc khách vãng lai trên website.")
+                if mx.CUSTOMER_TYPES[2] in wide.columns:
+                    st.caption(f"{mx.CUSTOMER_TYPES[2]}: đơn qua hotline hoặc khách vãng lai trên website.")
     with c2:
         with ui.card("repeat90", "Khách mới quay lại mua trong 90 ngày", icon="replay", outline="success",
                      pick="Bấm để lọc"):
@@ -1035,10 +1011,7 @@ def page_customers() -> None:
                                   hover=[f"<b>{c}</b><br>{fmt_num(r.repeaters)}/{fmt_num(r.eligible)} khách mới mua "
                                          f"đơn thứ hai trong 90 ngày" for c, r in rw.iterrows()]),
                           "xf_cu_repeat", "channel")
-                best, worst = rw["rate"].idxmax(), rw["rate"].idxmin()
-                st.caption(f"Khách mới của {best} quay lại nhiều nhất ({fmt_pct(rw.loc[best, 'rate'], 0)}), {worst} thấp "
-                           f"nhất ({fmt_pct(rw.loc[worst, 'rate'], 0)}). Chỉ tính khách có đơn đầu trong khoảng chọn và "
-                           "cách ngày dữ liệu cuối ít nhất 90 ngày.")
+                st.caption("Chỉ tính khách có đơn đầu trong khoảng chọn và cách ngày dữ liệu cuối ít nhất 90 ngày.")
 
     with ui.card("cohort", "Giữ chân khách theo tháng mua đầu (cohort)", icon="grid_on", outline="info",
                  sub="% khách có mua lại ở tháng thứ k"):
@@ -1066,9 +1039,6 @@ def page_customers() -> None:
                 plot(ch.histogram_columns(gd["start"].tolist(), gd["orders"].tolist(), T, bin_width=mx.GAP_BIN,
                                           hover=hover, ref=(f"Trung vị {fmt_num(gap)} ngày", gap) if gap == gap else None,
                                           x_title="số ngày từ đơn trước của cùng khách", y_title="số đơn"), "cu_gap")
-                early = gd.loc[gd["start"] < 42, "orders"].sum() / gd["orders"].sum()
-                st.caption(f"{fmt_pct(early, 0)} đơn quay lại diễn ra trong 6 tuần sau đơn trước — khoảng thời gian nên "
-                           "gửi nhắc mua lại hoặc ưu đãi đơn tiếp theo.")
     with c4:
         with ui.card("clv", "Doanh thu tích lũy mỗi khách sau lần mua đầu", icon="trending_up", outline="warning",
                      sub="nghìn ₫ mỗi khách", pick="Bấm để lọc"):
@@ -1081,10 +1051,7 @@ def page_customers() -> None:
                 plot_pick(ch.point_lines(clv / 1e3, CH_COLORS, T, y_title="nghìn ₫ mỗi khách", hover=hover,
                                          tickvals=list(clv.index), ticktext=["Đầu"] + [f"+{m}" for m in clv.index[1:]],
                                          x_title="số tháng sau tháng mua đầu", sel=sel("channel")), "xf_cu_clv", "channel")
-                end = clv.ffill().iloc[-1]
-                st.caption(f"Sau {clv.index[-1]} tháng, mỗi khách mang lại {fmt_vnd(end.max())} ở {end.idxmax()} so với "
-                           f"{fmt_vnd(end.min())} ở {end.idxmin()}. Dùng để đặt trần chi phí có được một khách mới theo kênh. "
-                           "Mỗi điểm chỉ tính khách đã đủ số tháng quan sát.")
+                st.caption("Mỗi điểm chỉ tính khách đã đủ số tháng quan sát.")
 
     rf = mx.rfm(lines, hist, F.period.end)
     summ = mx.segment_summary(rf)
@@ -1196,18 +1163,13 @@ def page_profit() -> None:
             texts = [fmt_vnd(v).replace("-", "−") if kind == "total" else f"−{fmt_vnd(v)}" for _, v, kind, _ in steps]
             hover = [f"<b>{name}</b><br>{txt} · {fmt_pct(v / rev)} doanh thu thuần" for (name, v, _, _), txt in zip(steps, texts)]
             plot(ch.waterfall_h(steps, T, texts=texts, hover=hover), "pf_bridge")
-            left = tot["contrib"] / rev * 1e5
-            st.caption(f"Mỗi 100.000 ₫ doanh thu: giá vốn {fmt_num(tot['cogs'] / rev * 1e5)} ₫, phí sàn "
-                       f"{fmt_num(tot['fees'] / rev * 1e5)} ₫, quảng cáo {fmt_num(tot['ads'] / rev * 1e5)} ₫, "
-                       + (f"còn lại {fmt_num(left)} ₫." if left >= 0 else f"tức là lỗ {fmt_num(-left)} ₫."))
     with c2:
         with ui.card("pnl_channel", "Cấu trúc lãi/lỗ từng kênh", icon="stacked_bar_chart", sub="% doanh thu thuần",
                      pick="Bấm để lọc"):
             plot_pick(ch.pnl_structure(cpx, T, fmt_value=fmt_vnd, sel=sel("channel")), "xf_pf_channel", "channel")
-            losers = [c for c in cpx.index if cpx.loc[c, "contrib"] < 0]
-            st.caption("Giá vốn + phí + quảng cáo + lãi = 100% doanh thu. " +
-                       (f"{', '.join(losers)} đang lỗ sau quảng cáo: chi phí vượt 100% doanh thu, phần đỏ là khoản lỗ."
-                        if losers else "Mọi kênh đều có lãi sau quảng cáo."))
+            st.caption("Giá vốn + phí + quảng cáo + lãi = 100% doanh thu."
+                       + (" Kênh lỗ: chi phí vượt mốc 100%, phần lỗ nằm bên trái mốc 0." if (cpx["contrib"] < 0).any()
+                          else ""))
 
     c3, c4 = st.columns([1.3, 1], gap="medium")
     with c3:
@@ -1221,8 +1183,7 @@ def page_profit() -> None:
                          for c in mm.columns}
                 plot_pick(ch.point_lines(mm * 100, CH_COLORS, T, y_title="% doanh thu", hover=hover, x_tickformat="%m/%Y",
                                          y_suffix="%", ref=("Hòa vốn", 0), sel=sel("channel")), "xf_pf_month", "channel")
-                st.caption("Dưới 0% = quảng cáo phân bổ cho kênh lớn hơn lợi nhuận gộp của kênh trong tháng đó. "
-                           "Tháng có sale lớn thường tăng doanh thu nhưng biên mỏng hơn vì giảm giá và quảng cáo dồn.")
+                st.caption("Dưới 0% = quảng cáo phân bổ cho kênh lớn hơn lợi nhuận gộp của kênh trong tháng đó.")
     with c4:
         with ui.card("unit_econ", "Kinh tế trên mỗi đơn", icon="receipt_long", outline="warning", sub="₫ mỗi đơn"):
             ue = pd.DataFrame({"Kênh": cp.index, "aov": cp["rev"] / cp["orders"], "gross": cp["gross_per_order"],
@@ -1230,10 +1191,7 @@ def page_profit() -> None:
             st.dataframe(ue.round(0), hide_index=True, width="stretch", column_config={
                 "aov": MONEY("Giá trị đơn", format="localized"), "gross": MONEY("Lãi gộp", format="localized"),
                 "ads": MONEY("QC mỗi đơn", format="localized"), "contrib": MONEY("Lãi sau QC", format="localized")})
-            neg = ue.loc[ue["contrib"] < 0, "Kênh"].tolist()
-            st.caption("Hòa vốn khi chi phí quảng cáo mỗi đơn bằng lãi gộp mỗi đơn. " +
-                       (f"{', '.join(neg)}: cần giảm chi phí quảng cáo mỗi đơn hoặc tăng giá trị đơn." if neg else
-                        "Mọi kênh đang có lãi trên mỗi đơn."))
+            st.caption("Hòa vốn khi chi phí quảng cáo mỗi đơn bằng lãi gộp mỗi đơn.")
 
     c5, c6 = st.columns([1.3, 1], gap="medium")
     with c5:
@@ -1252,8 +1210,6 @@ def page_profit() -> None:
                                     label_rows=labels, x_title="Doanh thu thuần (triệu ₫)", y_title="Biên lãi gộp",
                                     y_suffix="%", ref=(f"Biên chung {fmt_pct(avg, 0)}", avg * 100), y_floor=None,
                                     sel=sel("product"), member_col="product_name"), "xf_pf_products", "product")
-                st.caption("Phải trên: bán nhiều và lãi cao — ưu tiên ngân sách quảng cáo. Phải dưới: bán nhiều nhưng biên "
-                           "thấp — xem lại giá vốn, giá bán hoặc mức khuyến mãi.")
     with c6:
         with ui.card("pf_categories", "Biên lãi gộp theo danh mục", icon="category", outline="success",
                      pick="Bấm để lọc"):
@@ -1346,7 +1302,7 @@ def page_ads() -> None:
             wide = mx.series_by(ads_p, "date", "spend", "platform", shown, F.period, grain)
             plot(ch.line_chart(wide, PF_COLORS, T, y_title="triệu ₫", scale=1e6, suffix=" tr ₫", height=330,
                                x_hoverformat="Tuần từ %d/%m/%Y" if grain == "Tuần" else "%d/%m/%Y"), "ad_spend")
-            st.caption(f"Tổng theo {grain.lower()}; đỉnh trùng các ngày sale đôi (3.3 … 11.11) và mùa Tết.")
+            st.caption(f"Tổng theo {grain.lower()}.")
     with c2:
         with ui.card("mer", "MER theo thời gian", icon="balance", outline="success"):
             g = "Tháng" if len(mx.complete_months(F.period)) >= 3 else "Tuần"
@@ -1410,8 +1366,6 @@ def page_ads() -> None:
                                 ref=(f"MER toàn kênh {fmt_x(mer, 2)}", mer), x_title="Chi phí (triệu ₫)",
                                 y_title="ROAS nền tảng", y_tickformat=",.1f", y_suffix="x", height=400,
                                 sel=sel("campaign"), member_col="campaign"), "xf_ad_scatter", "campaign")
-            st.caption("Góc trên bên phải là chiến dịch vừa tiêu nhiều vừa hiệu quả; chiến dịch nằm dưới đường MER "
-                       "cần xem lại trước khi tăng ngân sách.")
     with c6:
         g2 = "Tháng" if len(mx.complete_months(F.period)) >= 3 else ("Tuần" if len(mx.complete_weeks(F.period)) >= 2 else "Ngày")
         with ui.card("pf_share", "Cơ cấu chi phí theo nền tảng", icon="stacked_bar_chart", sub=f"theo {g2.lower()}",
