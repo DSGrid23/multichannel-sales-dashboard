@@ -374,8 +374,9 @@ def weekday_hour(lines: pd.DataFrame) -> pd.DataFrame:
     return z
 
 
-def product_pairs(lines: pd.DataFrame, top: int = 8) -> pd.DataFrame:
-    """Cặp sản phẩm hay xuất hiện cùng một đơn (đơn thành công) — gợi ý combo / bán kèm."""
+def product_pairs(lines: pd.DataFrame, top: int = 8, focus: list | None = None) -> pd.DataFrame:
+    """Cặp sản phẩm hay xuất hiện cùng một đơn (đơn thành công) — gợi ý combo / bán kèm.
+    `focus`: chỉ lấy cặp có sản phẩm này, đặt nó ở cột A (vd. sản phẩm đang được lọc)."""
     from collections import Counter
     from itertools import combinations
 
@@ -385,8 +386,12 @@ def product_pairs(lines: pd.DataFrame, top: int = 8) -> pd.DataFrame:
     for items in baskets:
         item_n.update(items)
         pair_n.update(combinations(items, 2))
+    pairs = pair_n.most_common()
+    if focus:
+        f = set(focus)
+        pairs = [((a, b) if a in f else (b, a), n) for (a, b), n in pairs if a in f or b in f]
     rows = [{"a": a, "b": b, "orders": n, "share_of_a": n / item_n[a], "share_of_b": n / item_n[b]}
-            for (a, b), n in pair_n.most_common(top)]
+            for (a, b), n in pairs[:top]]
     return pd.DataFrame(rows, columns=["a", "b", "orders", "share_of_a", "share_of_b"])
 
 
@@ -523,6 +528,7 @@ def customer_kpis(lines: pd.DataFrame) -> dict:
         "customers": n,
         "new": new,
         "new_share": new / n if n else np.nan,
+        "repeat_share": float((heads.groupby("customer_id").size() >= 2).mean()) if n else np.nan,
         "returning_rev_share": float(known.loc[known["cust_seq"] > 1, "amount"].sum()) / rev_known if rev_known else np.nan,
         "orders_per_customer": len(heads) / n if n else np.nan,
         "rev_per_customer": rev_known / n if n else np.nan,

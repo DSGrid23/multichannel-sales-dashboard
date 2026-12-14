@@ -95,9 +95,26 @@ CSS = """
 .cd-title{font-size:1.06rem; font-weight:500; color:var(--lte-text); display:flex; align-items:center; gap:8px; line-height:1.3;}
 .cd-title .ic{font-family:'Material Symbols Rounded'; font-size:20px; color:var(--lte-muted);}
 .cd-sub{font-size:.8rem; color:var(--lte-muted);}
+.cd-head>div:last-child{display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:4px 8px; text-align:right;}
 [class*="st-key-card_"] [data-testid="stExpander"] details{border:none; border-top:1px solid var(--lte-line);
   border-radius:0; background:transparent;}
 [class*="st-key-card_"] [data-testid="stExpander"] summary{padding-left:0; color:var(--lte-muted);}
+
+/* ---------- Biểu đồ bấm được để lọc (key bắt đầu bằng xf_) ---------- */
+[class*="st-key-xf_"] .nsewdrag, [class*="st-key-xf_"] .geo .bglayer rect, [class*="st-key-xf_"] .choroplethlocation{
+  cursor:pointer !important;}
+.cd-pick{display:inline-flex; align-items:center; gap:3px; font-size:.74rem; font-weight:600; color:#0b5ed7;
+  background:#e7f1ff; border-radius:.25rem; padding:2px 7px 2px 5px; white-space:nowrap;}
+.cd-pick .ic{font-family:'Material Symbols Rounded'; font-size:15px; line-height:1;}
+
+/* ---------- Bảng HTML gọn (chữ dài được xuống dòng) ---------- */
+.lte-tbl{width:100%; border-collapse:collapse; font-size:.86rem; color:var(--lte-text);}
+.lte-tbl th{font-weight:600; font-size:.78rem; color:var(--lte-muted); text-align:left; padding:6px 8px;
+  border-bottom:1px solid var(--lte-line); white-space:nowrap;}
+.lte-tbl td{padding:7px 8px; border-bottom:1px solid var(--lte-line); vertical-align:top; line-height:1.35;}
+.lte-tbl tr:last-child td{border-bottom:none;}
+.lte-tbl .num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.lte-tbl .sub{display:block; color:var(--lte-muted); font-size:.78rem; margin-top:1px;}
 
 /* ---------- Thanh bộ lọc ---------- */
 [class*="st-key-filterbar"]{background:#fff; border:0 !important; border-radius:.375rem !important; box-shadow:var(--lte-shadow);
@@ -157,23 +174,36 @@ def content_header(title: str, section: str, badges: list[tuple[str, str]]) -> N
 
 @contextmanager
 def card(key: str, title: str | None = None, *, icon: str | None = None, badge: str | None = None,
-         sub: str | None = None, outline: str | None = None):
-    """Thẻ AdminLTE. outline: primary/success/warning/danger/info/secondary → viền màu phía trên."""
+         sub: str | None = None, outline: str | None = None, pick: str | None = None):
+    """Thẻ AdminLTE. outline: primary/success/warning/danger/info/secondary → viền màu phía trên.
+    pick: nhãn nhỏ "Bấm để lọc …" cho thẻ có biểu đồ bấm được."""
     full_key = f"card_{key}" + (f"__{outline}" if outline else "")
     with st.container(border=True, key=full_key):
         if title:
-            card_head(title, icon=icon, badge=badge, sub=sub)
+            card_head(title, icon=icon, badge=badge, sub=sub, pick=pick)
         yield
 
 
-def card_head(title: str, *, icon: str | None = None, badge: str | None = None, sub: str | None = None) -> None:
+def card_head(title: str, *, icon: str | None = None, badge: str | None = None, sub: str | None = None,
+              pick: str | None = None) -> None:
     ic = f'<span class="ic">{icon}</span>' if icon else ""
     right = ""
     if sub:
         right += f'<span class="cd-sub">{html.escape(sub)}</span>'
     if badge:
         right += f'<span class="badge text-bg-light">{html.escape(badge)}</span>'
+    if pick:
+        right += (f'<span class="cd-pick" title="Bấm vào biểu đồ để lọc cả trang; bấm lại để bỏ chọn">'
+                  f'<span class="ic">touch_app</span>{html.escape(pick)}</span>')
     st.html(f'<div class="cd-head"><div class="cd-title">{ic}{html.escape(title)}</div><div>{right}</div></div>')
+
+
+def table(columns: list[tuple[str, str]], rows: list[list[str]]) -> None:
+    """Bảng HTML gọn. columns: (tiêu đề, "num" | "text"); ô là HTML đã escape sẵn."""
+    head = "".join(f'<th class="{"num" if a == "num" else ""}">{html.escape(c)}</th>' for c, a in columns)
+    body = "".join("<tr>" + "".join(f'<td class="{"num" if a == "num" else ""}">{v}</td>'
+                                    for v, (_, a) in zip(r, columns)) + "</tr>" for r in rows)
+    st.html(f'<table class="lte-tbl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>')
 
 
 def small_boxes(items: list[dict]) -> None:

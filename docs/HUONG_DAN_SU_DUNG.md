@@ -42,10 +42,12 @@ Thanh bên trái có 2 nhóm trang:
 
 | Nhóm | Trang | Dùng để |
 |---|---|---|
-| Phân tích | Tổng quan | Theo dõi nhanh doanh thu, đơn, giá trị đơn, hủy/hoàn, chi phí quảng cáo; xu hướng theo kênh; nhận định tự động; lịch doanh thu theo ngày; từ giá niêm yết đến doanh thu thuần; tăng trưởng so với tháng (tuần) trước |
+| Phân tích | Tổng quan | Theo dõi nhanh doanh thu, đơn, giá trị đơn, hủy/hoàn, chi phí quảng cáo; xu hướng và cơ cấu theo kênh; nhận định tự động; lịch doanh thu theo ngày; từ giá niêm yết đến doanh thu thuần; tăng trưởng so với tháng (tuần) trước |
 | | Kênh bán | So sánh các kênh: quy mô, tỷ trọng theo thời gian, phân bố giá trị đơn, giờ mua sắm, số sản phẩm mỗi đơn, khung giờ đặt hàng, hủy & hoàn |
 | | Sản phẩm | Danh mục, cơ cấu danh mục trong từng kênh, phân nhóm ABC, giá bán và số lượng bán, top sản phẩm, sản phẩm thường mua cùng nhau, bảng chi tiết |
 | | Khu vực | Bản đồ 34 tỉnh/thành, top tỉnh, cơ cấu kênh theo vùng, bảng chi tiết |
+| | Khách hàng | Doanh thu từ khách mới và khách quay lại; tỷ lệ khách mới mua lại trong 90 ngày; giữ chân theo tháng mua đầu; sau bao lâu khách mua lại; doanh thu tích lũy mỗi khách; nhóm khách RFM và gợi ý hành động |
+| | Lợi nhuận | Lợi nhuận gộp, quảng cáo phân bổ, lãi sau quảng cáo, POAS; kênh nào lãi/lỗ sau quảng cáo; biên lãi theo tháng; kinh tế trên mỗi đơn; biên lãi theo sản phẩm, danh mục; bảng lãi lỗ |
 | | Quảng cáo | Chi phí, CTR, CPC, ROAS theo nền tảng và chiến dịch, chi phí & ROAS từng chiến dịch, cơ cấu chi phí theo nền tảng, MER |
 | Dữ liệu | Chất lượng dữ liệu | Xem lỗi đã phát hiện, cách xử lý, ví dụ trước/sau, danh sách file đã đọc |
 | | Cập nhật dữ liệu | Tải file mới lên, xem dữ liệu đã thay đổi gì, tải bộ dữ liệu sạch (Excel/CSV) |
@@ -56,6 +58,14 @@ Thanh bên trái có 2 nhóm trang:
 - Ô để trống nghĩa là lấy tất cả.
 - Bộ lọc **giữ nguyên khi chuyển trang**. Muốn bỏ hết, bấm **Đặt lại**.
 - Dòng cuối thanh bộ lọc cho biết đang xem khoảng thời gian nào và những bộ lọc nào đang áp dụng.
+
+**Bấm vào biểu đồ để lọc (lọc chéo):**
+- Thẻ có nhãn xanh **Bấm để lọc** cho phép bấm thẳng vào biểu đồ: một thanh, một điểm, một ô hay một tỉnh trên bản đồ. Cả trang sẽ lọc theo phần tử vừa bấm. Ví dụ: bấm *TikTok Shop* ở biểu đồ cơ cấu kênh thì mọi biểu đồ khác chỉ còn số của TikTok Shop.
+- **Bấm lại đúng phần tử đó** để bỏ lọc. Bấm một phần tử khác thì lọc chuyển sang phần tử mới.
+- Lựa chọn được ghi vào thanh bộ lọc phía trên, nên vẫn giữ khi chuyển trang và bỏ được bằng **Đặt lại**.
+- Biểu đồ vừa bấm vẫn hiện đủ các phần tử để so sánh: phần đang chọn đậm, phần còn lại mờ đi.
+- Ô ở bảng *Cơ cấu danh mục trong từng kênh* (trang Sản phẩm) lọc cùng lúc theo danh mục và kênh.
+- Lịch doanh thu theo ngày (Tổng quan) và nhóm khách RFM (Khách hàng) chỉ mở thẻ chi tiết ngay trong trang, không lọc các trang khác. Bấm lại hoặc bấm **Bỏ chọn** để đóng.
 
 **Bản đồ (trang Khu vực):**
 - **Bấm vào một tỉnh** để lọc cả dashboard theo tỉnh đó. Thẻ *Chi tiết* sẽ hiện doanh thu, đơn hàng và cơ cấu kênh của tỉnh.
@@ -72,6 +82,12 @@ Thanh bên trái có 2 nhóm trang:
 | Phân bố giá trị đơn (Kênh bán) | Hộp chứa 50% số đơn ở giữa, vạch trong hộp là trung vị, râu từ 5% đến 95% số đơn, dấu ◆ là giá trị đơn trung bình |
 | Mức độ tập trung doanh thu – ABC (Sản phẩm) | Đường càng cong lên sớm thì doanh thu càng dồn vào ít sản phẩm. Nhóm A tạo ra 80% doanh thu đầu, nhóm B 15% tiếp theo, nhóm C phần còn lại |
 | Giá bán và số lượng bán (Sản phẩm), Chi phí và ROAS (Quảng cáo) | Mỗi bóng là một sản phẩm/chiến dịch, bóng càng lớn giá trị càng cao. Chiến dịch nằm dưới đường MER nên xem lại trước khi tăng ngân sách |
+| Giữ chân khách theo tháng mua đầu (Khách hàng) | Mỗi hàng là nhóm khách mua lần đầu trong một tháng; ô *+k* là % khách của nhóm có mua ở tháng thứ k sau đó. Ô trống là chưa đủ thời gian quan sát. Hàng *Bình quân* gộp các nhóm theo số khách |
+| Sau bao lâu khách mua lại (Khách hàng) | Mỗi cột là số đơn quay lại theo khoảng cách (tuần) từ đơn trước của cùng khách. Đỉnh cột cho biết thời điểm nên gửi nhắc mua lại |
+| Doanh thu tích lũy mỗi khách (Khách hàng) | Bình quân mỗi khách mới mang lại bao nhiêu tiền sau k tháng, theo kênh có đơn đầu. Dùng để đặt trần chi phí có được một khách mới |
+| Nhóm khách hàng RFM (Khách hàng) | Chia khách theo lần mua gần nhất (R), số đơn (F) và doanh thu (M). Bấm một nhóm để xem kênh và sản phẩm của nhóm; bảng bên cạnh có gợi ý hành động |
+| Cấu trúc lãi/lỗ từng kênh (Lợi nhuận) | Mỗi thanh là 100% doanh thu thuần của kênh, chia thành giá vốn, phí sàn, quảng cáo và phần lãi (xanh). Kênh lỗ sau quảng cáo có chi phí vượt mốc 100% và phần lỗ (đỏ) nằm bên trái mốc 0 |
+| Biên lãi sau quảng cáo theo tháng (Lợi nhuận) | Điểm dưới đường *Hòa vốn* là tháng kênh đó lỗ sau khi trừ quảng cáo |
 
 **Mẹo**
 - Rê chuột lên biểu đồ để xem số chi tiết. Bấm vào tên kênh ở chú thích để ẩn hoặc hiện đường của kênh đó.
@@ -96,6 +112,28 @@ Thanh bên trái có 2 nhóm trang:
 
 ROAS do từng nền tảng báo cáo thường bị cộng trùng, vì một đơn có thể được nhiều nền tảng cùng ghi nhận. MER là con số đối chiếu với doanh thu thật.
 
+**Khách hàng**
+
+| Chỉ số | Cách tính |
+|---|---|
+| Khách | Mã người mua đã mã hóa, đếm riêng theo từng kênh: cùng một người mua trên 2 sàn được tính là 2 khách. Đơn không có mã người mua (hotline, khách vãng lai) vẫn tính doanh thu nhưng không tính vào phần khách hàng |
+| Khách quay lại | Đơn thứ 2 trở đi của cùng một khách, xét trên toàn bộ lịch sử (khách đã mua trước khoảng chọn rồi quay lại cũng là khách quay lại) |
+| Mua lại trong 90 ngày | Trong số khách có đơn đầu trong khoảng chọn và cách ngày dữ liệu cuối ít nhất 90 ngày, tỷ lệ khách có đơn thứ hai trong vòng 90 ngày |
+| Giữ chân (cohort) | % khách mua lần đầu trong một tháng có đơn thành công ở tháng thứ k sau đó |
+| Chu kỳ mua lại | Trung vị số ngày giữa hai đơn liền nhau của cùng một khách |
+| Nhóm RFM | VIP: ≥ 4 đơn, mua gần nhất trong 60 ngày · Trung thành: ≥ 2 đơn, trong 90 ngày · Mới mua lần đầu: 1 đơn trong 45 ngày · Cần chăm sóc: ≥ 2 đơn, 90–180 ngày chưa quay lại · Mua một lần: 1 đơn, đã hơn 45 ngày · Đã rời bỏ: ≥ 2 đơn, hơn 180 ngày chưa quay lại |
+
+**Lợi nhuận**
+
+| Chỉ số | Cách tính |
+|---|---|
+| Giá vốn | Số lượng × giá vốn trong `data/master/products.csv` |
+| Phí sàn & thanh toán | Doanh thu thuần × tổng tỷ lệ phí của kênh trong `data/master/channel_fees.csv` |
+| Lợi nhuận gộp | Doanh thu thuần − giá vốn − phí sàn & thanh toán |
+| Quảng cáo phân bổ | Chi phí quảng cáo gán theo kênh đích của chiến dịch (`data/master/campaigns.csv`). Chiến dịch chạy cho nhiều kênh được chia theo tỷ trọng doanh thu thuần. Khi lọc danh mục/sản phẩm, quảng cáo của kênh được chia theo tỷ trọng doanh thu của phần đang lọc |
+| Lãi sau quảng cáo | Lợi nhuận gộp − quảng cáo phân bổ |
+| POAS | Lợi nhuận gộp ÷ chi phí quảng cáo. Dưới 1x nghĩa là quảng cáo tốn hơn số lãi gộp nó mang về |
+
 **Trạng thái đơn được quy về 4 nhóm**
 
 | Nhóm chuẩn | Shopee | Lazada | TikTok Shop | Website |
@@ -116,7 +154,10 @@ ROAS do từng nền tảng báo cáo thường bị cộng trùng, vì một đ
 
 ## 6. Dành cho người bảo trì
 
-- **Thêm sản phẩm:** `data/master/products.csv` (sku, tên, danh mục, giá niêm yết).
+- **Thêm sản phẩm, đổi giá vốn:** `data/master/products.csv` (sku, tên, danh mục, giá niêm yết, `cost_price` là giá vốn).
+- **Biểu phí sàn:** `data/master/channel_fees.csv`, mỗi dòng một loại phí của một kênh (`ty_le` là tỷ lệ trên doanh thu, vd. `0.05` = 5%). Số trong repo là giả định, hãy thay bằng biểu phí trong hợp đồng với sàn.
+- **Kênh đích của chiến dịch quảng cáo:** `data/master/campaigns.csv` (`chien_dich`, `kenh_dich`). Kênh đích là một trong 4 kênh bán hoặc `Nhiều kênh`. Chiến dịch chưa khai báo được tính là `Nhiều kênh`.
+- **Salt mã hóa mã khách:** biến môi trường `CUSTOMER_ID_SALT`. Khi dùng dữ liệu thật, đặt một chuỗi bí mật và giữ cố định; nếu đổi, mã khách đổi theo nhưng mọi chỉ số vẫn tính lại đúng.
 - **Bảng tỉnh/thành:** `data/master/provinces.csv`, gồm tên cũ → tên mới (34 đơn vị) → vùng. Các cách viết tắt như `HCM`, `TP.HCM`, `Hanoi` nằm trong `ProvinceResolver.ALIASES` (`src/pipeline.py`).
 - **Thêm kênh bán:** thêm một mục vào `ORDER_SOURCES` trong `src/pipeline.py`, gồm:
   - `signature`: các cột dùng để nhận diện file.
@@ -133,4 +174,5 @@ ROAS do từng nền tảng báo cáo thường bị cộng trùng, vì một đ
 
 - Toàn bộ dữ liệu là các file trong thư mục dự án. Khi chạy bằng `streamlit run app.py` trên máy nội bộ, dữ liệu không rời khỏi máy.
 - Tài khoản các kênh, file nguồn và mã nguồn đều do doanh nghiệp quản lý. Dashboard không cần data platform hay tài khoản dịch vụ riêng.
+- Username/email người mua được chuẩn hóa rồi mã hóa một chiều (SHA-256 + salt) ngay khi đọc file. Dữ liệu sạch, bảng và file tải về chỉ chứa mã khách như `SP-3f9a2c1b7d0e`, không chứa username hay email gốc. File thô trong `data/raw/` thì vẫn chứa thông tin gốc, nên cần được bảo vệ như dữ liệu khách hàng.
 - Nếu cần chia sẻ qua internet, hãy deploy từ một **repo riêng tư (private)**. Không đưa dữ liệu thật lên repo công khai.
