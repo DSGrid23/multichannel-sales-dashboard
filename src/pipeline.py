@@ -10,12 +10,17 @@ Luồng xử lý
      gom dòng theo đơn + SKU
   6. Hợp nhất & ghi nhật ký chất lượng dữ liệu
 
+Mã người mua (username, email) được chuẩn hóa rồi mã hóa một chiều (SHA-256 + salt) ngay khi đọc file:
+bộ dữ liệu sạch chỉ giữ mã khách đã mã hóa, đủ để tính mua lại / cohort mà không lưu thông tin cá nhân.
+
 Thêm kênh mới = thêm một mục vào ORDER_SOURCES; không cần sửa phần còn lại.
 """
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
+import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -36,6 +41,11 @@ PLATFORM_ORDER = ["Facebook Ads", "Google Ads", "TikTok Ads"]
 STATUS_ORDER = ["Hoàn thành", "Đang xử lý", "Đã hủy", "Hoàn trả"]
 SUCCESS_STATUSES = ("Hoàn thành", "Đang xử lý")
 UNKNOWN = "Không xác định"
+MULTI_CHANNEL = "Nhiều kênh"          # chiến dịch quảng cáo phục vụ nhiều kênh: phân bổ theo tỷ trọng doanh thu
+
+# Salt cho mã khách: khi triển khai thật, đặt biến môi trường CUSTOMER_ID_SALT (giữ bí mật, không đổi giữa các lần chạy)
+CUSTOMER_ID_SALT = os.environ.get("CUSTOMER_ID_SALT", "multichannel-dashboard-demo")
+CUSTOMER_PREFIX = {"Shopee": "SP", "TikTok Shop": "TT", "Lazada": "LZ", "Website": "WEB"}
 
 # ----------------------------------------------------------------------------- cấu hình nguồn
 # signature: các cột bắt buộc có để nhận diện nguồn
@@ -46,6 +56,7 @@ ORDER_SOURCES: dict[str, dict] = {
         "fields": {
             "order_id": ["Mã đơn hàng"],
             "order_datetime": ["Ngày đặt hàng"],
+            "customer": ["Người Mua"],
             "status": ["Trạng Thái Đơn Hàng"],
             "sku": ["SKU phân loại hàng"],
             "product_name": ["Tên sản phẩm"],
@@ -64,6 +75,7 @@ ORDER_SOURCES: dict[str, dict] = {
             "order_id": ["Order Number"],
             "line_id": ["Order Item Id"],
             "order_datetime": ["Created at"],
+            "customer": ["Customer Email"],
             "sku": ["Seller SKU"],
             "product_name": ["Item Name"],
             "line_amount": ["Paid Price"],
@@ -82,6 +94,7 @@ ORDER_SOURCES: dict[str, dict] = {
         "fields": {
             "order_id": ["Order ID"],
             "order_datetime": ["Created Time", "Order Created Time"],
+            "customer": ["Buyer Username"],
             "status": ["Order Status"],
             "sku": ["Seller SKU"],
             "product_name": ["Product Name"],
@@ -100,6 +113,7 @@ ORDER_SOURCES: dict[str, dict] = {
         "fields": {
             "order_id": ["order_id"],
             "order_datetime": ["created_at"],
+            "customer": ["customer_email", "email"],
             "sku": ["sku"],
             "product_name": ["product_title"],
             "quantity": ["quantity"],
@@ -209,6 +223,28 @@ def parse_datetime(series: pd.Series, formats: list[str]) -> pd.Series:
             parsed = pd.to_datetime(text[todo], format=fmt, errors="coerce")
         out[todo] = parsed
     return out
+
+
+def hash_customers(series: pd.Series, channel: str) -> tuple[pd.Series, dict]:
+    """Username/email -> mã khách đã mã hóa một chiều ('SP-3f9a2c1b7d0e'). Chuẩn hóa trước (bỏ khoảng trắng,
+    chữ thường) để 'Lan.Tran@Mail.com ' và 'lan.tran@mail.com' là cùng một khách. Ô trống -> None."""
+    orig = series.astype(object).map(lambda v: v if isinstance(v, str) else None)
+    norm = orig.map(lambda v: (re.sub(r"\s+", "", v).lower() or None) if isinstance(v, str) else None)
+    prefix = CUSTOMER_PREFIX.get(channel, "KH")
+    cache: dict[str, str] = {}
+
+    def one(v):
+        if not isinstance(v, str):          # None / NaN (pandas có thể đổi None thành NaN khi map)
+            return None
+        if v not in cache:
+            digest = hashlib.sha256(f"{CUSTOMER_ID_SALT}|{channel}|{v}".encode("utf-8")).hexdigest()[:12]
+            cache[v] = f"{prefix}-{digest}"
+        return cache[v]
+
+    ids = norm.map(one)
+    stats = {"hashed": int(ids.notna().sum()), "missing": int(ids.isna().sum()),
+             "normalized": int((norm.notna() & (orig != norm)).sum())}
+    return ids, stats
 
 
 class ProvinceResolver:
@@ -416,6 +452,19 @@ def clean_orders(frame: pd.DataFrame, channel: str, source_file: str, ctx: Conte
     ctx.log(channel, "Trạng thái không có trong bảng ánh xạ", int(status.isna().sum()), "Gán 'Đang xử lý', cần rà soát")
     status = status.fillna("Đang xử lý")
 
+    if _pick(frame, fields.get("customer", []))[1]:
+        customer, cs = hash_customers(get("customer"), channel)
+        ctx.log(channel, "Mã người mua (username/email) là dữ liệu cá nhân", cs["hashed"],
+                "Mã hóa một chiều (SHA-256 + salt), không lưu bản gốc")
+        ctx.log(channel, "Mã người mua viết hoa/thường, thừa khoảng trắng không thống nhất", cs["normalized"],
+                "Chuẩn hóa trước khi mã hóa để nhận ra cùng một khách")
+        ctx.log(channel, "Đơn không có mã người mua (đặt qua hotline, khách vãng lai)", cs["missing"],
+                "Vẫn tính doanh thu; bỏ qua trong phân tích khách hàng")
+    else:
+        customer = pd.Series([None] * len(frame), index=frame.index, dtype=object)
+        ctx.log(channel, "File không có cột mã người mua (bản export cũ)", len(frame),
+                "Vẫn tính doanh thu; bỏ qua trong phân tích khách hàng")
+
     province, p = ctx.provinces.resolve(get("province"))
     ctx.province_variants.setdefault(channel, set()).update(p["variants"])
     ctx.log(channel, "Tên tỉnh/thành viết không thống nhất", p["renamed"],
@@ -428,6 +477,7 @@ def clean_orders(frame: pd.DataFrame, channel: str, source_file: str, ctx: Conte
         "order_id": as_text(get("order_id")),
         "line_key": as_text(get("line_id")) if "line_id" in fields else sku,
         "order_datetime": dt,
+        "customer_id": customer,
         "sku": sku,
         "quantity": qty,
         "amount": amount,
@@ -500,6 +550,34 @@ def load_master() -> tuple[pd.DataFrame, pd.DataFrame]:
             pd.read_csv(MASTER_DIR / "provinces.csv"))
 
 
+def load_campaigns() -> dict:
+    """Chiến dịch quảng cáo -> kênh bán mà chiến dịch dẫn khách về (hoặc 'Nhiều kênh')."""
+    path = MASTER_DIR / "campaigns.csv"
+    if not path.exists():
+        return {}
+    m = pd.read_csv(path, dtype=str).dropna()
+    valid = set(CHANNEL_ORDER) | {MULTI_CHANNEL}
+    return {c.strip(): (k.strip() if k.strip() in valid else MULTI_CHANNEL) for c, k in zip(m["chien_dich"], m["kenh_dich"])}
+
+
+def load_fees() -> pd.DataFrame:
+    """Biểu phí sàn / thanh toán theo kênh: % trên doanh thu thuần (data/master/channel_fees.csv)."""
+    path = MASTER_DIR / "channel_fees.csv"
+    cols = ["kenh", "loai_phi", "ty_le", "ghi_chu"]
+    if not path.exists():
+        return pd.DataFrame(columns=cols)
+    f = pd.read_csv(path, dtype={"kenh": str, "loai_phi": str, "ghi_chu": str})
+    f["ty_le"] = pd.to_numeric(f["ty_le"], errors="coerce").fillna(0.0)
+    return f.reindex(columns=cols)
+
+
+def fee_rates() -> dict:
+    """Tổng % phí trên doanh thu của từng kênh; kênh chưa khai báo = 0."""
+    f = load_fees()
+    rates = f.groupby("kenh")["ty_le"].sum().to_dict()
+    return {ch: float(rates.get(ch, 0.0)) for ch in CHANNEL_ORDER}
+
+
 def list_input_files(folder: Path = RAW_DIR) -> list[Path]:
     return sorted(p for p in folder.glob("*") if p.suffix.lower() in SUPPORTED_SUFFIXES and not p.name.startswith("~$"))
 
@@ -566,8 +644,8 @@ def build_dataset(files: list[tuple[str, bytes]]) -> DatasetResult:
 
 
 def _consolidate_orders(parts: list[pd.DataFrame], products: pd.DataFrame, ctx: Context) -> pd.DataFrame:
-    cols = ["channel", "order_id", "order_datetime", "order_date", "sku", "product_name", "category", "list_price",
-            "quantity", "amount", "status", "province", "region", "source_file"]
+    cols = ["channel", "order_id", "customer_id", "order_datetime", "order_date", "sku", "product_name", "category",
+            "list_price", "cost_price", "quantity", "amount", "status", "province", "region", "source_file"]
     if not parts:
         return pd.DataFrame(columns=cols)
     df = pd.concat(parts, ignore_index=True)
@@ -602,7 +680,8 @@ def _consolidate_orders(parts: list[pd.DataFrame], products: pd.DataFrame, ctx: 
     # 4) Gom về 1 dòng / đơn / SKU (Lazada xuất mỗi đơn vị sản phẩm 1 dòng)
     before = df.groupby("channel").size()
     df = (df.groupby(["channel", "order_id", "sku"], as_index=False, sort=False)
-          .agg(order_datetime=("order_datetime", "first"), quantity=("quantity", "sum"),
+          .agg(order_datetime=("order_datetime", "first"), customer_id=("customer_id", "first"),
+               quantity=("quantity", "sum"),
                amount=("amount", "sum"), status=("status", "last"), province=("province", "first"),
                source_file=("source_file", "last")))
     after = df.groupby("channel").size()
@@ -612,7 +691,9 @@ def _consolidate_orders(parts: list[pd.DataFrame], products: pd.DataFrame, ctx: 
             ctx.log(ch, "Mỗi đơn vị sản phẩm là 1 dòng", merged, "Gộp về 1 dòng / đơn / SKU, cộng số lượng")
 
     # 5) Làm giàu từ danh mục
-    df = df.merge(products[["sku", "product_name", "category", "list_price"]], on="sku", how="left")
+    if "cost_price" not in products.columns:          # danh mục cũ chưa có giá vốn
+        products = products.assign(cost_price=np.nan)
+    df = df.merge(products[["sku", "product_name", "category", "list_price", "cost_price"]], on="sku", how="left")
     df["region"] = df["province"].map(ctx.provinces.region).fillna(UNKNOWN)
     df["order_date"] = df["order_datetime"].dt.normalize()
     df["quantity"] = df["quantity"].fillna(1).astype(int)
@@ -623,7 +704,8 @@ def _consolidate_orders(parts: list[pd.DataFrame], products: pd.DataFrame, ctx: 
 
 
 def _consolidate_ads(parts: list[pd.DataFrame], ctx: Context) -> pd.DataFrame:
-    cols = ["platform", "date", "campaign", "spend", "impressions", "clicks", "conv_value", "source_file"]
+    cols = ["platform", "date", "campaign", "target_channel", "spend", "impressions", "clicks", "conv_value",
+            "source_file"]
     if not parts:
         return pd.DataFrame(columns=cols)
     df = pd.concat(parts, ignore_index=True).sort_values("file_no", kind="stable")
@@ -633,18 +715,25 @@ def _consolidate_ads(parts: list[pd.DataFrame], ctx: Context) -> pd.DataFrame:
     df = df[~dup].copy()
     for c in ("spend", "impressions", "clicks", "conv_value"):
         df[c] = df[c].fillna(0)
+    target = df["campaign"].map(load_campaigns())
+    for pf, n in df[target.isna()].groupby("platform").size().items():
+        ctx.log(pf, "Chiến dịch chưa khai báo kênh đích (data/master/campaigns.csv)", int(n),
+                f"Gán '{MULTI_CHANNEL}': phân bổ theo tỷ trọng doanh thu các kênh")
+    df["target_channel"] = target.fillna(MULTI_CHANNEL)
     df["platform"] = pd.Categorical(df["platform"], categories=PLATFORM_ORDER)
     return df.sort_values(["date", "platform"]).reset_index(drop=True)[cols]
 
 
 # ----------------------------------------------------------------------------- xuất dữ liệu sạch
 EXPORT_COLUMNS = {
-    "channel": "Kênh", "order_id": "Mã đơn", "order_datetime": "Thời gian đặt", "sku": "SKU",
+    "channel": "Kênh", "order_id": "Mã đơn", "customer_id": "Mã khách (đã mã hóa)", "order_datetime": "Thời gian đặt",
+    "sku": "SKU",
     "product_name": "Sản phẩm", "category": "Danh mục", "quantity": "Số lượng", "amount": "Thành tiền (VND)",
     "status": "Trạng thái", "province": "Tỉnh/Thành (34 đơn vị)", "region": "Vùng", "source_file": "File nguồn",
 }
 EXPORT_ADS_COLUMNS = {
-    "platform": "Nền tảng", "date": "Ngày", "campaign": "Chiến dịch", "spend": "Chi phí (VND)",
+    "platform": "Nền tảng", "date": "Ngày", "campaign": "Chiến dịch", "target_channel": "Kênh đích",
+    "spend": "Chi phí (VND)",
     "impressions": "Lượt hiển thị", "clicks": "Lượt click", "conv_value": "Giá trị chuyển đổi (nền tảng báo cáo)",
     "source_file": "File nguồn",
 }

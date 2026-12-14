@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from src.pipeline import CHANNEL_ORDER, SUCCESS_STATUSES
+from src.pipeline import CHANNEL_ORDER, MULTI_CHANNEL, SUCCESS_STATUSES
 
 BAD_STATUSES = ("Đã hủy", "Hoàn trả")
 
@@ -484,3 +484,259 @@ def hour_profile(lines: pd.DataFrame, groups: list[str]) -> pd.DataFrame:
     h = (o.groupby([o["order_datetime"].dt.hour, "channel"], observed=True).size().unstack("channel")
          .reindex(index=range(24), columns=groups).fillna(0))
     return h.div(h.sum(axis=0).replace(0, np.nan), axis=1) * 100
+
+
+# ----------------------------------------------------------------------------- khách hàng
+def add_customer_history(orders: pd.DataFrame) -> pd.DataFrame:
+    """Thêm vào từng dòng đơn thành công có mã khách: cust_seq (thứ tự đơn của khách, 1 = đơn đầu tiên),
+    first_date (ngày đơn đầu) và prev_gap (số ngày từ đơn trước). Tính trên toàn bộ lịch sử, không theo bộ lọc."""
+    ok = success(orders)
+    ok = ok[ok["customer_id"].notna()]
+    heads = (ok.drop_duplicates(["channel", "order_id"])[["channel", "order_id", "customer_id", "order_datetime",
+                                                          "order_date"]]
+             .sort_values(["customer_id", "order_datetime", "order_id"], kind="stable"))
+    g = heads.groupby("customer_id", sort=False)
+    heads["cust_seq"] = g.cumcount() + 1
+    heads["first_date"] = g["order_date"].transform("min")
+    heads["prev_gap"] = (heads["order_date"] - g["order_date"].shift(1)).dt.days
+    cols = ["channel", "order_id", "cust_seq", "first_date", "prev_gap"]
+    out = orders.drop(columns=[c for c in cols[2:] if c in orders.columns])
+    out = out.merge(heads[cols], on=["channel", "order_id"], how="left", sort=False)
+    out.loc[~out["status"].isin(SUCCESS_STATUSES), cols[2:]] = np.nan
+    out["channel"] = pd.Categorical(out["channel"], categories=CHANNEL_ORDER)
+    return out
+
+
+def _known(lines: pd.DataFrame) -> pd.DataFrame:
+    ok = success(lines)
+    return ok[ok["customer_id"].notna()]
+
+
+def customer_kpis(lines: pd.DataFrame) -> dict:
+    ok = success(lines)
+    known = ok[ok["customer_id"].notna()]
+    heads = known.drop_duplicates(["channel", "order_id"])
+    n = int(heads["customer_id"].nunique())
+    new = int(heads.loc[heads["cust_seq"] == 1, "customer_id"].nunique())
+    rev, rev_known = float(ok["amount"].sum()), float(known["amount"].sum())
+    return {
+        "customers": n,
+        "new": new,
+        "new_share": new / n if n else np.nan,
+        "returning_rev_share": float(known.loc[known["cust_seq"] > 1, "amount"].sum()) / rev_known if rev_known else np.nan,
+        "orders_per_customer": len(heads) / n if n else np.nan,
+        "rev_per_customer": rev_known / n if n else np.nan,
+        "gap_median": float(heads.loc[heads["cust_seq"] > 1, "prev_gap"].median()) if n else np.nan,
+        "coverage": rev_known / rev if rev else np.nan,
+    }
+
+
+CUSTOMER_TYPES = ["Khách mới", "Khách quay lại", "Không có mã khách"]
+
+
+def new_vs_returning(lines: pd.DataFrame, p: Period, grain: str) -> pd.DataFrame:
+    """Doanh thu thuần theo kỳ trọn vẹn, tách khách mới (đơn đầu tiên) / khách quay lại / không có mã khách."""
+    ok = success(lines)
+    kind = np.where(ok["customer_id"].isna(), CUSTOMER_TYPES[2],
+                    np.where(ok["cust_seq"] == 1, CUSTOMER_TYPES[0], CUSTOMER_TYPES[1]))
+    wide = series_by(ok.assign(_kind=kind), "order_date", "amount", "_kind", CUSTOMER_TYPES, p, grain)
+    return wide.loc[:, (wide.sum(axis=0) > 0) | (wide.columns != CUSTOMER_TYPES[2])]
+
+
+def _month_index(later: pd.Series, first: pd.Series) -> pd.Series:
+    return (later.dt.year - first.dt.year) * 12 + (later.dt.month - first.dt.month)
+
+
+def last_full_month(data_end: pd.Timestamp) -> pd.Timestamp:
+    month = data_end.to_period("M").to_timestamp()
+    return month if data_end == data_end + pd.offsets.MonthEnd(0) else month - pd.DateOffset(months=1)
+
+
+def cohort_retention(lines: pd.DataFrame, history: pd.DataFrame, data_end: pd.Timestamp,
+                     max_months: int = 11) -> tuple[pd.DataFrame, pd.Series]:
+    """Cohort theo tháng mua đầu: khách có đơn đầu tiên nằm trong `lines` (đã lọc theo kỳ, kênh, sản phẩm...).
+    Ô (cohort, k) = % khách của cohort có ít nhất một đơn thành công (bất kỳ sản phẩm) ở tháng thứ k sau tháng
+    mua đầu. Chỉ tính các tháng đã trọn vẹn tính đến ngày dữ liệu cuối; ô chưa quan sát được để trống."""
+    first = _known(lines)
+    first = first.loc[first["cust_seq"] == 1].drop_duplicates("customer_id")[["customer_id", "order_date"]]
+    if first.empty:
+        return pd.DataFrame(), pd.Series(dtype=int)
+    first["cohort"] = first["order_date"].dt.to_period("M").dt.to_timestamp()
+    hist = _known(history)
+    hist = hist[hist["customer_id"].isin(first["customer_id"])].drop_duplicates(["channel", "order_id"])
+    hist = hist.merge(first[["customer_id", "cohort"]], on="customer_id")
+    hist["k"] = _month_index(hist["order_date"], hist["cohort"])
+    active = hist.groupby(["cohort", "k"])["customer_id"].nunique().unstack("k")
+    size = first.groupby("cohort")["customer_id"].nunique()
+    rate = active.reindex(index=size.index, columns=range(max_months + 1)).div(size, axis=0)
+    last = last_full_month(data_end)
+    for c in rate.index:
+        observable = (last.year - c.year) * 12 + (last.month - c.month)
+        seen = [k for k in rate.columns if k <= observable]
+        rate.loc[c, seen] = rate.loc[c, seen].fillna(0.0)       # đã quan sát mà không ai mua = 0%
+        rate.loc[c, [k for k in rate.columns if k > observable]] = np.nan
+    rate = rate.dropna(axis=0, how="all").dropna(axis=1, how="all")
+    return rate, size.reindex(rate.index)
+
+
+def repeat_within(lines: pd.DataFrame, history: pd.DataFrame, data_end: pd.Timestamp, groups: list[str],
+                  days: int = 90) -> pd.DataFrame:
+    """Tỷ lệ khách mới quay lại mua đơn thứ hai trong `days` ngày, theo kênh. Chỉ xét khách có đơn đầu trong
+    `lines` và cách ngày dữ liệu cuối ít nhất `days` ngày (đã đủ thời gian quan sát)."""
+    first = _known(lines)
+    first = first.loc[first["cust_seq"] == 1].drop_duplicates("customer_id")[["customer_id", "channel", "order_date"]]
+    first = first[first["order_date"] <= data_end - pd.Timedelta(days=days)]
+    hist = _known(history)
+    second = (hist.loc[hist["cust_seq"] == 2].drop_duplicates("customer_id").set_index("customer_id")["order_date"])
+    gap = (first["customer_id"].map(second) - first["order_date"]).dt.days
+    first = first.assign(repeat=gap.le(days).fillna(False))
+    g = first.groupby("channel", observed=True).agg(eligible=("customer_id", "size"), repeaters=("repeat", "sum"))
+    g = g.reindex([c for c in groups if c in g.index])
+    g["rate"] = g["repeaters"] / g["eligible"].replace(0, np.nan)
+    return g
+
+
+GAP_BIN = 7
+
+
+def gap_distribution(lines: pd.DataFrame, max_days: int = 182) -> pd.DataFrame:
+    """Số đơn quay lại theo khoảng cách (tuần) từ đơn trước của cùng khách."""
+    heads = _known(lines).drop_duplicates(["channel", "order_id"])
+    gaps = heads.loc[heads["cust_seq"] > 1, "prev_gap"].dropna()
+    edges = np.arange(0, max_days + GAP_BIN, GAP_BIN)
+    counts, _ = np.histogram(gaps.clip(upper=max_days - 1), bins=edges)
+    return pd.DataFrame({"start": edges[:-1], "orders": counts})
+
+
+SEGMENTS = [  # (tên, gợi ý hành động)
+    ("Khách VIP", "Mua ≥ 4 đơn, gần nhất trong 60 ngày · ưu tiên quà tặng, ra mắt sản phẩm mới"),
+    ("Trung thành", "Mua ≥ 2 đơn, gần nhất trong 90 ngày · mời tham gia tích điểm, combo dùng dài ngày"),
+    ("Mới mua lần đầu", "1 đơn trong 45 ngày qua · nhắc mua lại đúng chu kỳ dùng hết sản phẩm"),
+    ("Cần chăm sóc", "Mua ≥ 2 đơn nhưng 90–180 ngày chưa quay lại · gửi ưu đãi giữ chân"),
+    ("Mua một lần", "1 đơn, đã hơn 45 ngày · khảo sát lý do, ưu đãi đơn thứ hai"),
+    ("Đã rời bỏ", "Từng mua ≥ 2 đơn, hơn 180 ngày chưa quay lại · chiến dịch kéo lại hoặc bỏ qua"),
+]
+SEGMENT_NAMES = [s for s, _ in SEGMENTS]
+
+
+def rfm(lines: pd.DataFrame, history: pd.DataFrame, end: pd.Timestamp) -> pd.DataFrame:
+    """Phân khúc khách có mua trong `lines` theo lần mua gần nhất (R), số đơn (F), doanh thu (M) tính đến `end`."""
+    base = _known(lines)["customer_id"].unique()
+    hist = _known(history)
+    hist = hist[hist["customer_id"].isin(base) & (hist["order_date"] <= end)]
+    c = hist.groupby("customer_id").agg(channel=("channel", "first"), last=("order_date", "max"),
+                                        orders=("order_id", "nunique"), rev=("amount", "sum"))
+    c["recency"] = (end - c["last"]).dt.days
+    f, r = c["orders"], c["recency"]
+    seg = np.select([(f >= 4) & (r <= 60), (f >= 2) & (r <= 90), (f == 1) & (r <= 45),
+                     (f >= 2) & (r <= 180), f == 1],
+                    SEGMENT_NAMES[:5], default=SEGMENT_NAMES[5])
+    c["segment"] = pd.Categorical(seg, categories=SEGMENT_NAMES)
+    return c
+
+
+def segment_summary(c: pd.DataFrame) -> pd.DataFrame:
+    g = c.groupby("segment", observed=False).agg(customers=("rev", "size"), rev=("rev", "sum"),
+                                                 orders=("orders", "mean"), recency=("recency", "median"))
+    g["cust_share"] = g["customers"] / max(g["customers"].sum(), 1)
+    g["rev_share"] = g["rev"] / (g["rev"].sum() or np.nan)
+    return g
+
+
+def clv_curve(lines: pd.DataFrame, history: pd.DataFrame, data_end: pd.Timestamp, groups: list[str],
+              max_months: int = 9, min_customers: int = 30) -> pd.DataFrame:
+    """Doanh thu tích lũy bình quân mỗi khách sau k tháng kể từ đơn đầu (k = 0 là tháng mua đầu), theo kênh.
+    Mỗi điểm chỉ tính khách đã đủ k tháng quan sát, để khách mới gần đây không kéo đường đi xuống."""
+    first = _known(lines)
+    first = first.loc[first["cust_seq"] == 1].drop_duplicates("customer_id")[["customer_id", "channel", "first_date"]]
+    hist = _known(history)
+    hist = hist[hist["customer_id"].isin(first["customer_id"])]
+    hist = hist.assign(k=_month_index(hist["order_date"], hist["first_date"]))
+    rev = hist.groupby(["customer_id", "k"])["amount"].sum().unstack("k").reindex(columns=range(max_months + 1))
+    cum = rev.fillna(0.0).cumsum(axis=1)
+    last = last_full_month(data_end)
+    first = first.set_index("customer_id")
+    observed = _month_index(pd.Series(last, index=first.index), first["first_date"].dt.to_period("M").dt.to_timestamp())
+    out = {}
+    for ch in groups:
+        ids = first.index[first["channel"] == ch]
+        if len(ids) == 0:
+            continue
+        vals = []
+        for k in range(max_months + 1):
+            ok_ids = ids[observed.loc[ids] >= k]
+            vals.append(float(cum.loc[ok_ids, k].mean()) if len(ok_ids) >= min_customers else np.nan)
+        out[ch] = vals
+    return pd.DataFrame(out, index=range(max_months + 1))
+
+
+# ----------------------------------------------------------------------------- lợi nhuận
+def profit_lines(lines: pd.DataFrame, fee_rates: dict) -> pd.DataFrame:
+    """Dòng đơn thành công kèm giá vốn, phí sàn & thanh toán và lợi nhuận gộp (trước quảng cáo)."""
+    ok = success(lines)
+    cogs = ok["quantity"] * ok["cost_price"]
+    fees = ok["amount"] * ok["channel"].astype(str).map(fee_rates).astype(float).fillna(0.0)
+    return ok.assign(cogs=cogs, fees=fees, gross=ok["amount"] - cogs - fees)
+
+
+def ads_by_channel(ads: pd.DataFrame, rev_all: pd.Series) -> pd.Series:
+    """Chi phí quảng cáo theo kênh đích; chiến dịch 'Nhiều kênh' chia theo tỷ trọng doanh thu thuần các kênh."""
+    direct = ads.groupby("target_channel")["spend"].sum()
+    multi = float(direct.get(MULTI_CHANNEL, 0.0))
+    rev = rev_all.reindex(CHANNEL_ORDER).fillna(0.0)
+    share = rev / rev.sum() if rev.sum() else pd.Series(1 / len(CHANNEL_ORDER), index=CHANNEL_ORDER)
+    return direct.reindex(CHANNEL_ORDER).fillna(0.0) + multi * share
+
+
+def channel_pnl(lines: pd.DataFrame, lines_all: pd.DataFrame, ads: pd.DataFrame, fee_rates: dict) -> pd.DataFrame:
+    """Lãi lỗ theo kênh của phần dữ liệu đang lọc. Chi phí quảng cáo của kênh được chia cho phần đang lọc theo
+    tỷ trọng doanh thu (vd. lọc 1 danh mục chiếm 30% doanh thu Shopee thì nhận 30% chi phí QC của Shopee)."""
+    pl_ = profit_lines(lines, fee_rates)
+    g = pl_.groupby("channel", observed=True).agg(rev=("amount", "sum"), cogs=("cogs", "sum"), fees=("fees", "sum"),
+                                                 gross=("gross", "sum"))
+    g["orders"] = order_level(pl_).groupby("channel", observed=True).size()
+    rev_all = success(lines_all).groupby("channel", observed=True)["amount"].sum()
+    alloc = ads_by_channel(ads, rev_all)
+    part = (g["rev"] / rev_all.reindex(g.index).replace(0, np.nan)).fillna(0.0)
+    g["ads"] = alloc.reindex(g.index).fillna(0.0) * part
+    g["contrib"] = g["gross"] - g["ads"]
+    g = g.reindex([c for c in CHANNEL_ORDER if c in g.index])
+    g["gross_margin"] = g["gross"] / g["rev"].replace(0, np.nan)
+    g["contrib_margin"] = g["contrib"] / g["rev"].replace(0, np.nan)
+    g["poas"] = g["gross"] / g["ads"].replace(0, np.nan)
+    g["ads_per_order"] = g["ads"] / g["orders"].replace(0, np.nan)
+    g["gross_per_order"] = g["gross"] / g["orders"].replace(0, np.nan)
+    return g
+
+
+def pnl_total(cp: pd.DataFrame) -> dict:
+    t = cp[["rev", "cogs", "fees", "gross", "ads", "contrib", "orders"]].sum()
+    rev = float(t["rev"]) or np.nan
+    return {**{k: float(v) for k, v in t.items()}, "gross_margin": t["gross"] / rev, "contrib_margin": t["contrib"] / rev,
+            "poas": t["gross"] / t["ads"] if t["ads"] else np.nan}
+
+
+def monthly_contrib_margin(lines: pd.DataFrame, lines_all: pd.DataFrame, ads: pd.DataFrame, fee_rates: dict,
+                           p: Period, groups: list[str]) -> pd.DataFrame:
+    """Biên lợi nhuận đóng góp (sau quảng cáo) theo tháng trọn vẹn, từng kênh."""
+    months = complete_months(p)
+    out = pd.DataFrame(index=months, columns=groups, dtype=float)
+    for m in months:
+        mp = Period(m, m + pd.offsets.MonthEnd(0))
+        cp = channel_pnl(filter_lines(lines, mp), filter_lines(lines_all, mp), ads[ads["date"].between(mp.start, mp.end)],
+                         fee_rates)
+        for ch in groups:
+            if ch in cp.index:
+                out.loc[m, ch] = cp.loc[ch, "contrib_margin"]
+    return out
+
+
+def margin_table(lines: pd.DataFrame, fee_rates: dict, key: str) -> pd.DataFrame:
+    """Doanh thu, giá vốn, phí và lợi nhuận gộp (trước quảng cáo) theo sản phẩm hoặc danh mục."""
+    pl_ = profit_lines(lines, fee_rates)
+    g = pl_.groupby(key, observed=True).agg(rev=("amount", "sum"), cogs=("cogs", "sum"), fees=("fees", "sum"),
+                                            gross=("gross", "sum"), units=("quantity", "sum"))
+    g["margin"] = g["gross"] / g["rev"].replace(0, np.nan)
+    g["cogs_share"] = g["cogs"] / g["rev"].replace(0, np.nan)
+    return g.sort_values("rev", ascending=False)
+
