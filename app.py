@@ -7,6 +7,7 @@ Dữ liệu:      đặt file export (CSV/XLSX) vào data/raw/ rồi bấm "Làm
 """
 from __future__ import annotations
 
+import importlib
 import json
 from dataclasses import dataclass
 from functools import partial
@@ -20,7 +21,20 @@ from src import charts as ch
 from src import metrics as mx
 from src import pipeline as pl
 from src import ui
-from src.metrics import fmt_num, fmt_pct, fmt_vnd, fmt_x
+
+
+def _reload_if_changed(*modules) -> None:
+    """Khi có bản code mới, Streamlit Cloud cập nhật file tại chỗ nhưng có thể vẫn giữ module cũ trong bộ nhớ
+    (lỗi kiểu "module 'src.metrics' has no attribute ..."). Nạp lại module nào có file nguồn đã thay đổi."""
+    for m in modules:
+        mtime = Path(m.__file__).stat().st_mtime
+        if getattr(m, "_src_mtime", None) != mtime:
+            importlib.reload(m)
+            m._src_mtime = mtime
+
+
+_reload_if_changed(settings, pl, mx, ch, ui)   # pipeline trước metrics vì metrics lấy hằng số từ pipeline
+from src.metrics import fmt_num, fmt_pct, fmt_vnd, fmt_x  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title=settings.APP_TITLE, page_icon="📊", layout="wide", initial_sidebar_state="expanded")
