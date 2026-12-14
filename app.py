@@ -579,8 +579,8 @@ def page_regions() -> None:
         dict(icon="location_city", color="success", text="Tỉnh/thành dẫn đầu",
              number=known.iloc[0]["province"] if len(known) else "–",
              sub=f"{fmt_pct(known.iloc[0]['share'], 0)} doanh thu" if len(known) else ""),
-        dict(icon="travel_explore", color="warning", text="Ngoài TP.HCM & Hà Nội", number=fmt_pct(1 - big2 / total_ctx, 0),
-             sub="tỷ trọng doanh thu các tỉnh còn lại"),
+        dict(icon="travel_explore", color="warning", text="Ngoài HN & HCM", number=fmt_pct(1 - big2 / total_ctx, 0),
+             sub="doanh thu tỉnh khác"),
     ])
 
     c1, c2 = st.columns([1.35, 1], gap="medium")
