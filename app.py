@@ -1244,10 +1244,7 @@ def page_profit() -> None:
                          "contrib_margin": MONEY("Biên sau QC", format="percent"),
                          "poas": MONEY("POAS", format="%.2fx"),
                      })
-        st.caption("Giá vốn từ `data/master/products.csv`; phí sàn, thanh toán, vận chuyển theo "
-                   "`data/master/channel_fees.csv` (số giả định — thay bằng biểu phí trong hợp đồng); quảng cáo gán theo "
-                   "kênh đích của chiến dịch (`data/master/campaigns.csv`). Khi lọc danh mục/sản phẩm, quảng cáo của kênh "
-                   "được chia theo tỷ trọng doanh thu của phần đang lọc.")
+       
         with st.expander("Biểu phí theo kênh đang dùng", icon=":material/percent:"):
             st.dataframe(pl.load_fees(), hide_index=True, width="stretch", column_config={
                 "kenh": "Kênh", "loai_phi": "Loại phí", "ty_le": MONEY("% doanh thu", format="percent"),
