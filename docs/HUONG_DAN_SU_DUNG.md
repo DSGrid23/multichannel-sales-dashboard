@@ -27,7 +27,14 @@ Muốn tắt dashboard thì đóng cửa sổ dòng lệnh. Lần sau chỉ cầ
 **Lưu ý**
 - Không cần xóa file cũ. File mới chồng lấn ngày với file cũ cũng không gây trùng, vì hệ thống giữ bản ghi từ file có dữ liệu mới nhất. Nhờ vậy, đơn "Đang giao" ở kỳ trước sẽ tự chuyển sang "Hoàn thành" hoặc "Hoàn trả".
 - File tạm của Excel (tên bắt đầu bằng `~$`) được tự động bỏ qua.
-- Ngoài cách trên, có thể tải file lên ở tab **Cập nhật dữ liệu**. Cách này chỉ có tác dụng trong phiên đang mở và phù hợp để xem nhanh. Muốn lưu lâu dài thì vẫn chép file vào `data/raw/`.
+- Ngoài cách trên, có thể tải file lên ở trang **Cập nhật dữ liệu**. Cách này chỉ có tác dụng trong phiên đang mở và phù hợp để xem nhanh. Muốn lưu lâu dài thì vẫn chép file vào `data/raw/`.
+
+**Khi tải file lên ở trang Cập nhật dữ liệu**
+- Hệ thống nhận diện kênh theo **tên cột**, không theo tên file. Đổi tên file thoải mái; dòng tiêu đề nằm lệch xuống vài dòng hoặc có thêm cột lạ cũng không sao.
+- Mọi trang và bộ lọc cập nhật ngay. Thanh bên hiện ngày dữ liệu mới nhất và số file vừa tải lên.
+- File không khớp mẫu export của kênh nào sẽ được báo tên kèm cảnh báo **"Chưa đưa vào dashboard"**, các file còn lại vẫn được gộp bình thường.
+- Dòng có SKU chưa có trong danh mục sản phẩm bị loại và được báo số dòng. Hãy thêm sản phẩm mới vào `data/master/products.csv`.
+- Trên bản chạy online (Streamlit Cloud), file tải lên chỉ nằm trong phiên của người tải: người xem khác không thấy, và tải lại trang hay app khởi động lại thì dữ liệu trở về như cũ. Muốn cập nhật cho mọi người xem, hãy đưa file vào thư mục `data/raw/` của repo (GitHub → *Add file* → *Upload files*); app tự chạy lại với dữ liệu mới.
 
 ## 3. Đọc dashboard
 
@@ -35,11 +42,11 @@ Thanh bên trái có 2 nhóm trang:
 
 | Nhóm | Trang | Dùng để |
 |---|---|---|
-| Phân tích | Tổng quan | Theo dõi nhanh doanh thu, đơn, giá trị đơn, hủy/hoàn, chi phí quảng cáo; xu hướng theo kênh; nhận định tự động |
-| | Kênh bán | So sánh các kênh: quy mô, tỷ trọng theo thời gian, giá trị đơn, khung giờ đặt hàng, hủy & hoàn |
-| | Sản phẩm | Danh mục, top sản phẩm, cơ cấu danh mục trong từng kênh, sản phẩm thường mua cùng nhau, bảng chi tiết |
+| Phân tích | Tổng quan | Theo dõi nhanh doanh thu, đơn, giá trị đơn, hủy/hoàn, chi phí quảng cáo; xu hướng theo kênh; nhận định tự động; lịch doanh thu theo ngày; từ giá niêm yết đến doanh thu thuần; tăng trưởng so với tháng (tuần) trước |
+| | Kênh bán | So sánh các kênh: quy mô, tỷ trọng theo thời gian, phân bố giá trị đơn, giờ mua sắm, số sản phẩm mỗi đơn, khung giờ đặt hàng, hủy & hoàn |
+| | Sản phẩm | Danh mục, cơ cấu danh mục trong từng kênh, phân nhóm ABC, giá bán và số lượng bán, top sản phẩm, sản phẩm thường mua cùng nhau, bảng chi tiết |
 | | Khu vực | Bản đồ 34 tỉnh/thành, top tỉnh, cơ cấu kênh theo vùng, bảng chi tiết |
-| | Quảng cáo | Chi phí, CTR, CPC, ROAS theo nền tảng và chiến dịch, MER |
+| | Quảng cáo | Chi phí, CTR, CPC, ROAS theo nền tảng và chiến dịch, chi phí & ROAS từng chiến dịch, cơ cấu chi phí theo nền tảng, MER |
 | Dữ liệu | Chất lượng dữ liệu | Xem lỗi đã phát hiện, cách xử lý, ví dụ trước/sau, danh sách file đã đọc |
 | | Cập nhật dữ liệu | Tải file mới lên, xem dữ liệu đã thay đổi gì, tải bộ dữ liệu sạch (Excel/CSV) |
 | | Hướng dẫn | Tóm tắt cách dùng ngay trong app |
@@ -54,6 +61,17 @@ Thanh bên trái có 2 nhóm trang:
 - **Bấm vào một tỉnh** để lọc cả dashboard theo tỉnh đó. Thẻ *Chi tiết* sẽ hiện doanh thu, đơn hàng và cơ cấu kênh của tỉnh.
 - Bấm lại vào tỉnh đó hoặc bấm **Bỏ chọn tỉnh** để bỏ lọc.
 - Màu càng đậm thì doanh thu càng cao. Thang màu dạng log nên các tỉnh nhỏ vẫn phân biệt được với nhau.
+
+**Cách đọc một số biểu đồ**
+
+| Biểu đồ | Cách đọc |
+|---|---|
+| Lịch doanh thu theo ngày (Tổng quan) | Mỗi ô là một ngày, cột là tuần, hàng là thứ. Ô càng đậm doanh thu càng cao, nhờ đó thấy ngay các ngày sale đôi và mùa Tết |
+| Từ giá niêm yết đến doanh thu thuần (Tổng quan) | Bắt đầu từ giá trị niêm yết của mọi đơn đặt, trừ dần giảm giá, đơn hủy, hoàn trả để ra doanh thu thuần. Cho biết tiền "rơi" ở khâu nào |
+| Tăng trưởng so với tháng trước (Tổng quan) | Cột xanh là tăng, cột đỏ là giảm. Khoảng chọn dưới 3 tháng thì so theo tuần |
+| Phân bố giá trị đơn (Kênh bán) | Hộp chứa 50% số đơn ở giữa, vạch trong hộp là trung vị, râu từ 5% đến 95% số đơn, dấu ◆ là giá trị đơn trung bình |
+| Mức độ tập trung doanh thu – ABC (Sản phẩm) | Đường càng cong lên sớm thì doanh thu càng dồn vào ít sản phẩm. Nhóm A tạo ra 80% doanh thu đầu, nhóm B 15% tiếp theo, nhóm C phần còn lại |
+| Giá bán và số lượng bán (Sản phẩm), Chi phí và ROAS (Quảng cáo) | Mỗi bóng là một sản phẩm/chiến dịch, bóng càng lớn giá trị càng cao. Chiến dịch nằm dưới đường MER nên xem lại trước khi tăng ngân sách |
 
 **Mẹo**
 - Rê chuột lên biểu đồ để xem số chi tiết. Bấm vào tên kênh ở chú thích để ẩn hoặc hiện đường của kênh đó.

@@ -150,3 +150,57 @@ def test_combined_filters(base):
     assert set(sub["channel"].astype(str)) == {"TikTok Shop"}
     assert set(sub["region"]) == {"Miền Nam"} and set(sub["category"]) == {"Trang điểm"}
     assert len(mx.filter_lines(base.orders, p, channels=[])) == len(mx.filter_lines(base.orders, p))
+
+
+# ----------------------------------------------------------------------------- phân tích bổ sung
+def _full_period(orders):
+    return mx.Period(orders["order_date"].min(), orders["order_date"].max())
+
+
+def test_revenue_bridge_closes(base):
+    b = mx.revenue_bridge(base.orders)
+    assert b["gross"] - b["discount"] - b["cancelled"] - b["returned"] - b["other"] == pytest.approx(b["net"], abs=1)
+    assert b["net"] == pytest.approx(mx.order_kpis(base.orders)["net_revenue"], abs=1)
+    assert min(b["discount"], b["cancelled"], b["returned"]) >= 0
+
+
+def test_daily_revenue_matches_total(base):
+    o = base.orders
+    daily = mx.daily_revenue(o, _full_period(o))
+    assert len(daily) == _full_period(o).days
+    assert daily["rev"].sum() == pytest.approx(mx.success(o)["amount"].sum(), abs=1)
+
+
+def test_shares_sum_to_100(base):
+    o = base.orders
+    basket = mx.basket_size_share(o, pl.CHANNEL_ORDER)
+    assert basket.sum(axis=1).to_numpy() == pytest.approx([1.0] * len(basket))
+    prof = mx.hour_profile(o, pl.CHANNEL_ORDER)
+    assert prof.sum(axis=0).to_numpy() == pytest.approx([100.0] * prof.shape[1])
+
+
+def test_abc_classes_follow_cumulative_share(base):
+    c = mx.concentration(base.orders)
+    assert c["cum"].iloc[-1] == pytest.approx(1.0)
+    assert c["rev"].is_monotonic_decreasing
+    first_b = c.index[c["abc"] != "A"][0]
+    assert c.loc[first_b - 1, "cum"] >= 0.8 - 1e-9          # nhóm A vừa đủ chạm 80%
+    assert list(c["abc"]) == sorted(c["abc"])               # A trước B trước C
+
+
+def test_growth_grain_falls_back_to_weeks(base):
+    o = base.orders
+    full, g1 = mx.period_growth(o, _full_period(o))
+    assert g1 == "Tháng" and len(full) >= 2
+    end = o["order_date"].max()
+    short, g2 = mx.period_growth(o, mx.Period(end - pd.Timedelta(days=29), end))
+    assert g2 == "Tuần"
+    week, g3 = mx.period_growth(o, mx.Period(end - pd.Timedelta(days=6), end))
+    assert g3 is None and week.empty
+
+
+def test_order_value_quantiles_are_ordered(base):
+    s = mx.order_value_stats(base.orders, pl.CHANNEL_ORDER)
+    assert set(s.index) == set(pl.CHANNEL_ORDER)
+    for _, r in s.iterrows():
+        assert r["p05"] <= r["q1"] <= r["median"] <= r["q3"] <= r["p95"]

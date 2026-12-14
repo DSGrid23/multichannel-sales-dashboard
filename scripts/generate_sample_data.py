@@ -99,6 +99,29 @@ BASE_POP = {
 }
 HOURS = np.array([3, 2, 1, 1, 1, 1, 2, 3, 4, 5, 5, 5, 6, 5, 5, 5, 5, 6, 7, 8, 9, 10, 9, 6], dtype=float)
 HOURS /= HOURS.sum()
+
+
+def _hours(boost: dict) -> np.ndarray:
+    h = HOURS.copy()
+    for (a, b), m in boost.items():
+        h[a:b + 1] *= m
+    return h / h.sum()
+
+
+# Thói quen mua khác nhau giữa các kênh (mô phỏng, không phải số liệu thị trường)
+CHANNEL_HOURS = {
+    "Shopee": _hours({(0, 0): 1.3, (12, 13): 1.15}),                   # săn sale nửa đêm, nghỉ trưa
+    "Lazada": _hours({(9, 11): 1.3, (14, 16): 1.25}),                  # giờ hành chính
+    "TikTok Shop": _hours({(19, 23): 1.9, (12, 13): 1.2, (7, 11): 0.7}),  # livestream buổi tối
+    "Website": _hours({(8, 17): 1.45, (21, 23): 0.75}),                # khách mua theo kế hoạch, giờ làm việc
+}
+CHANNEL_BASKET = {  # xác suất đơn có 1 / 2 / 3 dòng sản phẩm
+    "Shopee": [0.68, 0.23, 0.09], "Lazada": [0.70, 0.22, 0.08],
+    "TikTok Shop": [0.82, 0.14, 0.04], "Website": [0.50, 0.31, 0.19],
+}
+CHANNEL_PRICE = {  # giá bán ngày thường so với giá niêm yết
+    "Shopee": (0.88, 1.0), "Lazada": (0.88, 1.0), "TikTok Shop": (0.80, 0.95), "Website": (0.93, 1.0),
+}
 ALNUM = np.array(list(string.ascii_uppercase + string.digits))
 
 
@@ -168,7 +191,7 @@ def unit_price(sku: str, channel: str, d: date) -> int:
     elif channel == "Website" and (d == BLACK_FRIDAY or is_double_day(d)):
         f = rng.uniform(0.75, 0.85)
     else:
-        f = rng.uniform(0.88, 1.0)
+        f = rng.uniform(*CHANNEL_PRICE[channel])
     return int(round(lp * f / 1000) * 1000)
 
 
@@ -210,13 +233,13 @@ def gen_orders(channel: str, d0: date, d1: date, data_end: date, ids: OrderIds) 
         weights = sku_weights(channel, d)
         double = is_double_day(d)
         for _ in range(rng.poisson(lam)):
-            hour = 0 if (double and rng.random() < 0.25) else int(rng.choice(24, p=HOURS))
+            hour = 0 if (double and rng.random() < 0.25) else int(rng.choice(24, p=CHANNEL_HOURS[channel]))
             ts = datetime(d.year, d.month, d.day, hour, int(rng.integers(60)), int(rng.integers(60)))
             oid = ids(channel, d)
             status = draw_status(cfg, d, data_end, double)
             old_prov = OLD_PROVINCES[int(rng.choice(len(OLD_PROVINCES), p=prov_p))]
             tag = "khach-quen" if rng.random() < 0.12 else ""
-            n_lines = int(rng.choice([1, 2, 3], p=[0.70, 0.22, 0.08]))
+            n_lines = int(rng.choice([1, 2, 3], p=CHANNEL_BASKET[channel]))
             for sku in rng.choice(SKUS, size=n_lines, replace=False, p=weights):
                 qty = int(rng.choice([1, 2, 3], p=[0.85, 0.12, 0.03]))
                 rows.append((channel, oid, ts, sku, qty, unit_price(sku, channel, d), status, old_prov, tag))
