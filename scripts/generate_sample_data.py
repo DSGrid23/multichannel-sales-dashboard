@@ -60,8 +60,25 @@ PROVINCE_WEIGHT = {
     "An Giang": 0.7, "Tiền Giang": 0.7, "Gia Lai": 0.6, "Bình Thuận": 0.6,
 }
 OLD_PROVINCES = PROVINCES["ten_tinh_cu"].tolist()
-PROV_P = np.array([PROVINCE_WEIGHT.get(p, 0.3) for p in OLD_PROVINCES])
-PROV_P = PROV_P / PROV_P.sum()
+REGION_OF = dict(zip(PROVINCES["ten_tinh_cu"], PROVINCES["vung"]))
+BASE_PROV_W = np.array([PROVINCE_WEIGHT.get(p, 0.3) for p in OLD_PROVINCES])
+# Mỗi kênh mạnh ở vùng khác nhau (mô phỏng): Lazada mạnh miền Bắc, TikTok mạnh miền Nam/Trung, Website ở 2 thành phố lớn
+CHANNEL_REGION_BIAS = {
+    "Shopee": {},
+    "Lazada": {"Miền Bắc": 1.45, "Miền Trung": 1.1},
+    "TikTok Shop": {"Miền Nam": 1.35, "Miền Trung": 1.3},
+    "Website": {"_big": 1.9},
+}
+
+
+def province_probs(channel: str) -> np.ndarray:
+    bias = CHANNEL_REGION_BIAS.get(channel, {})
+    w = BASE_PROV_W.copy()
+    for i, p in enumerate(OLD_PROVINCES):
+        w[i] *= bias.get(REGION_OF[p], 1.0)
+        if p in ("TP. Hồ Chí Minh", "Hà Nội"):
+            w[i] *= bias.get("_big", 1.0)
+    return w / w.sum()
 
 CHANNELS = {
     "Shopee":      dict(base=36, growth=0.010, cancel=0.060, ret=0.025, mega=3.2, payday=1.4),
@@ -184,6 +201,7 @@ class OrderIds:
 
 def gen_orders(channel: str, d0: date, d1: date, data_end: date, ids: OrderIds) -> pd.DataFrame:
     cfg = CHANNELS[channel]
+    prov_p = province_probs(channel)
     rows = []
     d = d0
     while d <= d1:
@@ -196,7 +214,7 @@ def gen_orders(channel: str, d0: date, d1: date, data_end: date, ids: OrderIds) 
             ts = datetime(d.year, d.month, d.day, hour, int(rng.integers(60)), int(rng.integers(60)))
             oid = ids(channel, d)
             status = draw_status(cfg, d, data_end, double)
-            old_prov = OLD_PROVINCES[int(rng.choice(len(OLD_PROVINCES), p=PROV_P))]
+            old_prov = OLD_PROVINCES[int(rng.choice(len(OLD_PROVINCES), p=prov_p))]
             tag = "khach-quen" if rng.random() < 0.12 else ""
             n_lines = int(rng.choice([1, 2, 3], p=[0.70, 0.22, 0.08]))
             for sku in rng.choice(SKUS, size=n_lines, replace=False, p=weights):

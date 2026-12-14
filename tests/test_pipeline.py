@@ -132,3 +132,21 @@ def test_vietnamese_number_format():
 def test_only_complete_weeks_are_plotted():
     weeks = mx.complete_weeks(mx.Period(pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-31")))
     assert weeks == [pd.Timestamp("2026-01-05"), pd.Timestamp("2026-01-12"), pd.Timestamp("2026-01-19")]
+
+
+# ----------------------------------------------------------------------------- bản đồ & bộ lọc
+def test_map_has_exactly_the_34_provinces():
+    import json
+    geo = json.loads((pl.MASTER_DIR / "vn_provinces_34.geojson").read_text(encoding="utf-8"))
+    names = {f["properties"]["name"] for f in geo["features"]}
+    provinces = pd.read_csv(pl.MASTER_DIR / "provinces.csv")
+    assert names == set(provinces["ten_tinh_moi"]) and len(geo["features"]) == 34
+
+
+def test_combined_filters(base):
+    p = mx.Period(base.summary["date_min"], base.summary["date_max"])
+    sub = mx.filter_lines(base.orders, p, channels=["TikTok Shop"], regions=["Miền Nam"], categories=["Trang điểm"])
+    assert len(sub) > 0
+    assert set(sub["channel"].astype(str)) == {"TikTok Shop"}
+    assert set(sub["region"]) == {"Miền Nam"} and set(sub["category"]) == {"Trang điểm"}
+    assert len(mx.filter_lines(base.orders, p, channels=[])) == len(mx.filter_lines(base.orders, p))

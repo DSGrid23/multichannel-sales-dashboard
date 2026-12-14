@@ -98,17 +98,24 @@ def complete_months(p: Period) -> list[pd.Timestamp]:
 
 
 # ----------------------------------------------------------------------------- lọc & KPI
-def filter_lines(orders: pd.DataFrame, p: Period, channels=None, categories=None) -> pd.DataFrame:
+def filter_lines(orders: pd.DataFrame, p: Period, channels=None, categories=None, products=None,
+                 regions=None, provinces=None) -> pd.DataFrame:
+    """Danh sách rỗng hoặc None = không lọc theo tiêu chí đó."""
     mask = orders["order_date"].between(p.start, p.end)
-    if channels is not None:
-        mask &= orders["channel"].isin(channels)
-    if categories is not None:
-        mask &= orders["category"].isin(categories)
+    for col, values in (("channel", channels), ("category", categories), ("product_name", products),
+                        ("region", regions), ("province", provinces)):
+        if values:
+            mask &= orders[col].isin(values)
     return orders[mask]
 
 
-def filter_ads(ads: pd.DataFrame, p: Period) -> pd.DataFrame:
-    return ads[ads["date"].between(p.start, p.end)]
+def filter_ads(ads: pd.DataFrame, p: Period, platforms=None, campaigns=None) -> pd.DataFrame:
+    mask = ads["date"].between(p.start, p.end)
+    if platforms:
+        mask &= ads["platform"].isin(platforms)
+    if campaigns:
+        mask &= ads["campaign"].isin(campaigns)
+    return ads[mask]
 
 
 def success(lines: pd.DataFrame) -> pd.DataFrame:
@@ -269,4 +276,115 @@ def channel_last_dates(orders: pd.DataFrame) -> dict:
     return orders.groupby("channel", observed=True)["order_date"].max().to_dict()
 
 
-__all__ = ["CHANNEL_ORDER", "Period"]
+
+
+# ----------------------------------------------------------------------------- bảng phân tích theo trang
+def _rate(num: pd.Series, den: pd.Series) -> pd.Series:
+    return num.reindex(den.index, fill_value=0) / den.replace(0, np.nan)
+
+
+def channel_scorecard(lines: pd.DataFrame, prev_lines: pd.DataFrame | None = None) -> pd.DataFrame:
+    ok = success(lines)
+    allo = order_level(lines)
+    by = ok.groupby("channel", observed=True)
+    rev = by["amount"].sum()
+    units = by["quantity"].sum()
+    n_ok = order_level(ok).groupby("channel", observed=True).size()
+    n_all = allo.groupby("channel", observed=True).size()
+    n_cancel = allo[allo["status"] == "Đã hủy"].groupby("channel", observed=True).size()
+    n_ret = allo[allo["status"] == "Hoàn trả"].groupby("channel", observed=True).size()
+    df = pd.DataFrame({"rev": rev, "orders_ok": n_ok, "units": units}).reindex(n_all.index).fillna(0)
+    df["share"] = df["rev"] / df["rev"].sum() if df["rev"].sum() else np.nan
+    df["aov"] = (df["rev"] / df["orders_ok"].replace(0, np.nan)).round(0)
+    df["units_per_order"] = df["units"] / df["orders_ok"].replace(0, np.nan)
+    df["cancel_rate"] = _rate(n_cancel, n_all)
+    df["return_rate"] = _rate(n_ret, n_all)
+    df["growth"] = np.nan
+    if prev_lines is not None and len(prev_lines):
+        prev_rev = success(prev_lines).groupby("channel", observed=True)["amount"].sum()
+        df["growth"] = df["rev"] / prev_rev.reindex(df.index).replace(0, np.nan) - 1
+    order = [c for c in CHANNEL_ORDER if c in df.index]
+    return df.reindex(order)
+
+
+def share_over_time(lines: pd.DataFrame, p: Period, group_col: str, groups: list[str], grain: str) -> pd.DataFrame:
+    wide = series_by(success(lines), "order_date", "amount", group_col, groups, p, grain)
+    total = wide.sum(axis=1).replace(0, np.nan)
+    return wide.div(total, axis=0)
+
+
+def product_table(lines: pd.DataFrame) -> pd.DataFrame:
+    ok = success(lines)
+    total = float(ok["amount"].sum()) or np.nan
+    g = (ok.assign(list_value=ok["quantity"] * ok["list_price"])
+         .groupby(["product_name", "category"], observed=True)
+         .agg(rev=("amount", "sum"), units=("quantity", "sum"), list_value=("list_value", "sum")))
+    units_all = lines.groupby("product_name")["quantity"].sum()
+    units_ret = lines[lines["status"] == "Hoàn trả"].groupby("product_name")["quantity"].sum()
+    g = g.reset_index()
+    g["share"] = g["rev"] / total
+    g["avg_price"] = (g["rev"] / g["units"].replace(0, np.nan)).round(0)
+    g["discount"] = 1 - g["rev"] / g["list_value"].replace(0, np.nan)
+    g["return_rate"] = g["product_name"].map(_rate(units_ret, units_all))
+    return g.sort_values("rev", ascending=False).reset_index(drop=True)
+
+
+def category_channel_share(lines: pd.DataFrame, categories: list[str]) -> pd.DataFrame:
+    """Cơ cấu danh mục trong từng kênh: mỗi cột (kênh) cộng lại 100%."""
+    ok = success(lines)
+    pv = ok.pivot_table(index="category", columns="channel", values="amount", aggfunc="sum", observed=True).fillna(0)
+    pv = pv.reindex(index=[c for c in categories if c in pv.index],
+                    columns=[c for c in CHANNEL_ORDER if c in pv.columns])
+    return pv / pv.sum(axis=0).replace(0, np.nan)
+
+
+def province_table(lines: pd.DataFrame) -> pd.DataFrame:
+    ok = success(lines)
+    total = float(ok["amount"].sum()) or np.nan
+    allo = order_level(lines)
+    g = ok.groupby(["province", "region"]).agg(rev=("amount", "sum")).reset_index()
+    n_ok = order_level(ok).groupby("province").size()
+    n_all = allo.groupby("province").size()
+    n_bad = allo[allo["status"].isin(BAD_STATUSES)].groupby("province").size()
+    g["orders_ok"] = g["province"].map(n_ok).fillna(0).astype(int)
+    g["aov"] = (g["rev"] / g["orders_ok"].replace(0, np.nan)).round(0)
+    g["share"] = g["rev"] / total
+    g["bad_rate"] = g["province"].map(_rate(n_bad, n_all))
+    return g.sort_values("rev", ascending=False).reset_index(drop=True)
+
+
+def region_channel_share(lines: pd.DataFrame, regions: list[str]) -> pd.DataFrame:
+    """Cơ cấu kênh trong từng vùng: mỗi hàng (vùng) cộng lại 100%."""
+    ok = success(lines)
+    pv = ok.pivot_table(index="region", columns="channel", values="amount", aggfunc="sum", observed=True).fillna(0)
+    pv = pv.reindex(index=[r for r in regions if r in pv.index], columns=[c for c in CHANNEL_ORDER if c in pv.columns])
+    return pv.div(pv.sum(axis=1).replace(0, np.nan), axis=0)
+
+
+WEEKDAYS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]
+
+
+def weekday_hour(lines: pd.DataFrame) -> pd.DataFrame:
+    """Số đơn đặt theo thứ trong tuần × giờ trong ngày."""
+    o = order_level(lines)
+    z = pd.crosstab(o["order_datetime"].dt.weekday, o["order_datetime"].dt.hour)
+    z = z.reindex(index=range(7), columns=range(24), fill_value=0)
+    z.index = WEEKDAYS
+    z.columns = [f"{h}h" for h in range(24)]
+    return z
+
+
+def product_pairs(lines: pd.DataFrame, top: int = 8) -> pd.DataFrame:
+    """Cặp sản phẩm hay xuất hiện cùng một đơn (đơn thành công) — gợi ý combo / bán kèm."""
+    from collections import Counter
+    from itertools import combinations
+
+    ok = success(lines)
+    baskets = ok.groupby(["channel", "order_id"], observed=True)["product_name"].agg(lambda x: sorted(set(x)))
+    pair_n, item_n = Counter(), Counter()
+    for items in baskets:
+        item_n.update(items)
+        pair_n.update(combinations(items, 2))
+    rows = [{"a": a, "b": b, "orders": n, "share_of_a": n / item_n[a], "share_of_b": n / item_n[b]}
+            for (a, b), n in pair_n.most_common(top)]
+    return pd.DataFrame(rows, columns=["a", "b", "orders", "share_of_a", "share_of_b"])

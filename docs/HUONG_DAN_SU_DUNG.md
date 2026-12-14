@@ -31,20 +31,35 @@ Muốn tắt dashboard thì đóng cửa sổ dòng lệnh. Lần sau chỉ cầ
 
 ## 3. Đọc dashboard
 
-**Bộ lọc (thanh bên trái):** chọn khoảng thời gian (toàn bộ, 90 ngày, 30 ngày hoặc tùy chọn), kênh bán và danh mục. Bộ lọc áp dụng cho tab *Tổng quan bán hàng* và *Hiệu quả quảng cáo*.
+Thanh bên trái có 2 nhóm trang:
 
-| Tab | Dùng để |
-|---|---|
-| Tổng quan bán hàng | Theo dõi doanh thu, số đơn, giá trị đơn, tỷ lệ hủy/hoàn; xu hướng theo kênh; cơ cấu kênh, danh mục, sản phẩm, tỉnh/thành |
-| Hiệu quả quảng cáo | Xem chi phí, CTR, CPC, ROAS từng nền tảng, MER toàn kênh, hiệu quả từng chiến dịch |
-| Chất lượng dữ liệu | Xem các lỗi đã phát hiện và cách xử lý, ví dụ dữ liệu trước/sau, danh sách file đã đọc |
-| Cập nhật dữ liệu | Tải file mới lên, xem dữ liệu đã thay đổi gì, tải bộ dữ liệu sạch (Excel/CSV) |
+| Nhóm | Trang | Dùng để |
+|---|---|---|
+| Phân tích | Tổng quan | Theo dõi nhanh doanh thu, đơn, giá trị đơn, hủy/hoàn, chi phí quảng cáo; xu hướng theo kênh; nhận định tự động |
+| | Kênh bán | So sánh các kênh: quy mô, tỷ trọng theo thời gian, giá trị đơn, khung giờ đặt hàng, hủy & hoàn |
+| | Sản phẩm | Danh mục, top sản phẩm, cơ cấu danh mục trong từng kênh, sản phẩm thường mua cùng nhau, bảng chi tiết |
+| | Khu vực | Bản đồ 34 tỉnh/thành, top tỉnh, cơ cấu kênh theo vùng, bảng chi tiết |
+| | Quảng cáo | Chi phí, CTR, CPC, ROAS theo nền tảng và chiến dịch, MER |
+| Dữ liệu | Chất lượng dữ liệu | Xem lỗi đã phát hiện, cách xử lý, ví dụ trước/sau, danh sách file đã đọc |
+| | Cập nhật dữ liệu | Tải file mới lên, xem dữ liệu đã thay đổi gì, tải bộ dữ liệu sạch (Excel/CSV) |
+| | Hướng dẫn | Tóm tắt cách dùng ngay trong app |
+
+**Bộ lọc** nằm ở đầu mỗi trang phân tích:
+- Gồm khoảng thời gian, kênh bán, danh mục và vùng. Sản phẩm và tỉnh/thành nằm trong nút **Bộ lọc khác**.
+- Ô để trống nghĩa là lấy tất cả.
+- Bộ lọc **giữ nguyên khi chuyển trang**. Muốn bỏ hết, bấm **Đặt lại**.
+- Dòng cuối thanh bộ lọc cho biết đang xem khoảng thời gian nào và những bộ lọc nào đang áp dụng.
+
+**Bản đồ (trang Khu vực):**
+- **Bấm vào một tỉnh** để lọc cả dashboard theo tỉnh đó. Thẻ *Chi tiết* sẽ hiện doanh thu, đơn hàng và cơ cấu kênh của tỉnh.
+- Bấm lại vào tỉnh đó hoặc bấm **Bỏ chọn tỉnh** để bỏ lọc.
+- Màu càng đậm thì doanh thu càng cao. Thang màu dạng log nên các tỉnh nhỏ vẫn phân biệt được với nhau.
 
 **Mẹo**
 - Rê chuột lên biểu đồ để xem số chi tiết. Bấm vào tên kênh ở chú thích để ẩn hoặc hiện đường của kênh đó.
-- Mỗi biểu đồ có mục **Bảng số liệu** bên dưới để xem hoặc copy số.
-- Ô chỉ số có dòng *so với kỳ trước* khi chọn 30 ngày, 90 ngày hoặc khoảng tùy chọn. Kỳ trước là khoảng liền trước, có cùng số ngày.
-- Biểu đồ xem theo tuần/tháng chỉ vẽ các kỳ **trọn vẹn**, để tuần hay tháng đang dở dang không bị hiểu nhầm là sụt giảm.
+- Dưới các biểu đồ xu hướng có mục **Bảng số liệu** để xem hoặc copy số.
+- Chọn 30 ngày, 90 ngày, 6 tháng hoặc từ đầu năm thì các ô chỉ số hiện thêm mức thay đổi so với *kỳ trước* (khoảng liền trước, cùng số ngày).
+- Biểu đồ xem theo tuần/tháng chỉ vẽ các kỳ **trọn vẹn**, để kỳ đang dở dang không bị hiểu nhầm là sụt giảm.
 
 ## 4. Định nghĩa chỉ số
 
@@ -53,6 +68,7 @@ Muốn tắt dashboard thì đóng cửa sổ dòng lệnh. Lần sau chỉ cầ
 | Doanh thu thuần | Tiền hàng sau giảm giá của đơn *Hoàn thành* và *Đang xử lý* (không tính đơn hủy/hoàn) |
 | Đơn thành công | Số đơn không bị hủy hoặc hoàn trả |
 | Giá trị đơn trung bình (AOV) | Doanh thu thuần ÷ đơn thành công |
+| Giảm giá TB | 1 − doanh thu ÷ (số lượng × giá niêm yết) |
 | Sản phẩm bán ra | Tổng số lượng sản phẩm trong các đơn thành công |
 | Tỷ lệ hủy + hoàn | (Đơn hủy + đơn hoàn trả) ÷ tổng đơn đặt |
 | CTR | Lượt click ÷ lượt hiển thị |

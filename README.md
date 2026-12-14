@@ -1,12 +1,29 @@
 # Dashboard Bán hàng & Marketing Đa kênh
 
-Dự án gom file export **thô** từ Shopee, TikTok Shop, Lazada, Website và 3 nền tảng quảng cáo (Facebook, Google, TikTok), làm sạch và hợp nhất chúng. Kết quả là một dashboard theo dõi doanh thu và hiệu quả quảng cáo, **cập nhật lại được mỗi khi có file mới**.
+Dự án này gom file export **thô** từ Shopee, TikTok Shop, Lazada, Website và 3 nền tảng quảng cáo (Facebook, Google, TikTok), làm sạch và hợp nhất chúng. Kết quả là một dashboard **nhiều trang**, có **bản đồ 34 tỉnh/thành bấm chọn được** và **cập nhật lại được mỗi khi có file mới**. Giao diện lấy cảm hứng từ AdminLTE.
 
 > Đây là dự án demo. Toàn bộ dữ liệu trong repo là dữ liệu mô phỏng, được cố ý làm "bẩn" để giống file export thực tế.
 
-**Demo trực tuyến:** _(dán link Streamlit vào đây sau khi deploy)_
+**Demo trực tuyến:** https://multichannel-sales-dashboard.streamlit.app
 
-![Tổng quan bán hàng](docs/screenshots/01_tong_quan.png)
+![Tổng quan](docs/screenshots/01_tong_quan.png)
+
+## Các trang
+
+| Trang | Nội dung |
+|---|---|
+| Tổng quan | KPI (doanh thu, đơn, AOV, hủy/hoàn, chi phí QC, MER), xu hướng theo kênh, nhận định tự động, top sản phẩm/tỉnh |
+| Kênh bán | Bảng hiệu quả từng kênh, tỷ trọng theo thời gian, giá trị đơn, khung giờ đặt hàng, hủy & hoàn |
+| Sản phẩm | Doanh thu theo danh mục, cơ cấu danh mục trong từng kênh, top 10, sản phẩm thường mua cùng nhau, bảng chi tiết |
+| Khu vực | **Bản đồ 34 tỉnh/thành: bấm vào tỉnh để lọc**, thẻ chi tiết tỉnh, top tỉnh, cơ cấu kênh theo vùng, bảng 34 tỉnh |
+| Quảng cáo | Chi phí, CTR, CPC, ROAS theo nền tảng/chiến dịch, đối chiếu với MER (doanh thu thực ÷ chi phí) |
+| Chất lượng dữ liệu | Luồng xử lý, nhật ký từng lỗi đã sửa, ví dụ trước/sau, danh sách file đã đọc |
+| Cập nhật dữ liệu | Tải file mới, xem dữ liệu đã thay đổi gì, tải bộ dữ liệu sạch (Excel/CSV) |
+| Hướng dẫn | Cách đọc dashboard, định nghĩa chỉ số, quy trình cập nhật |
+
+**Bộ lọc** nằm ở đầu mỗi trang phân tích: thời gian, kênh, danh mục, vùng, sản phẩm, tỉnh/thành. Trang Quảng cáo có thêm lọc theo nền tảng và chiến dịch. Bộ lọc **được giữ nguyên khi chuyển trang**. Khi chọn một khoảng ngắn hơn toàn bộ dữ liệu, các chỉ số hiện thêm mức thay đổi so với kỳ trước.
+
+![Bản đồ khu vực](docs/screenshots/02_khu_vuc_ban_do.png)
 
 ## Bài toán
 
@@ -28,20 +45,22 @@ Mỗi kênh xuất file theo một kiểu riêng nên không thể ghép thẳng
 | Yêu cầu | Cách đáp ứng |
 |---|---|
 | Làm sạch và hợp nhất dữ liệu | `src/pipeline.py` tự tìm dòng tiêu đề và nhận diện kênh theo tập cột. Sau đó chuẩn hóa về một schema chung, khử trùng và ghi nhật ký từng lỗi |
-| Dashboard trực quan | 2 tab phân tích (bán hàng, quảng cáo), bộ lọc thời gian/kênh/danh mục, so sánh với kỳ trước và nhận định tự động. Mỗi biểu đồ có bảng số liệu đi kèm |
+| Dashboard trực quan | 8 trang với KPI, biểu đồ, bản đồ tương tác và bảng chi tiết. Bộ lọc dùng chung giữa các trang, nhận định tự tính lại theo bộ lọc |
 | Refresh khi có file mới | Thả file vào `data/raw/` rồi bấm *Làm mới dữ liệu*, hoặc tải file lên ngay trên app. File chồng lấn ngày không gây trùng, trạng thái đơn lấy theo file mới nhất |
-| Bàn giao source và hướng dẫn | Mã nguồn có kiểm thử (`pytest`), [hướng dẫn sử dụng](docs/HUONG_DAN_SU_DUNG.md) và tab Hướng dẫn ngay trong app |
+| Bàn giao source và hướng dẫn | Mã nguồn có kiểm thử (`pytest`), [hướng dẫn sử dụng](docs/HUONG_DAN_SU_DUNG.md) và trang Hướng dẫn ngay trong app |
 | Client kiểm soát dữ liệu | Chạy trên máy hoặc tài khoản của client, không cần data platform riêng. Dữ liệu chỉ là các file trong một thư mục |
 
 ## Ảnh chụp
 
-| Hiệu quả quảng cáo | Chất lượng dữ liệu |
+| Kênh bán | Sản phẩm |
 |---|---|
-| ![Hiệu quả quảng cáo](docs/screenshots/02_quang_cao.png) | ![Chất lượng dữ liệu](docs/screenshots/03_chat_luong_du_lieu.png) |
+| ![Kênh bán](docs/screenshots/03_kenh_ban.png) | ![Sản phẩm](docs/screenshots/04_san_pham.png) |
 
-Thử cập nhật dữ liệu ngay trên app: vào tab **Cập nhật dữ liệu** → bấm **Thử với file mẫu 01–13/12/2026**.
+| Quảng cáo | Chất lượng dữ liệu |
+|---|---|
+| ![Quảng cáo](docs/screenshots/05_quang_cao.png) | ![Chất lượng dữ liệu](docs/screenshots/06_chat_luong_du_lieu.png) |
 
-![Cập nhật dữ liệu](docs/screenshots/04_cap_nhat_du_lieu.png)
+Thử tính năng cập nhật ngay trên app: vào trang **Cập nhật dữ liệu** → bấm **Thử với file mẫu 01–13/12/2026**.
 
 ## Chạy trên máy
 
@@ -55,16 +74,20 @@ Trên Windows có thể nháy đúp file `chay_dashboard.bat`.
 ## Cấu trúc thư mục
 
 ```
-app.py                           giao diện Streamlit
+app.py                           điều hướng 8 trang, bộ lọc dùng chung, nội dung từng trang
 settings.py                      tên hiển thị, thông tin liên hệ
 src/pipeline.py                  đọc file, nhận diện nguồn, làm sạch, hợp nhất, ghi nhật ký
-src/metrics.py                   chỉ số, chuỗi thời gian, nhận định tự động, định dạng số kiểu Việt Nam
-src/charts.py                    biểu đồ dùng chung (bảng màu đã kiểm tra cho người mù màu)
+src/metrics.py                   chỉ số, chuỗi thời gian, bảng phân tích, nhận định tự động
+src/charts.py                    biểu đồ & bản đồ (bảng màu đã kiểm tra cho người mù màu)
+src/ui.py                        CSS và thành phần giao diện kiểu AdminLTE (small-box, info-box, card)
+assets/                          logo
+static/world_110m.json           nền bản đồ cho Plotly, phục vụ tại chỗ (không phụ thuộc CDN)
 data/raw/                        file export thô (file mới đặt vào đây)
-data/master/                     danh mục sản phẩm, bảng quy đổi tỉnh/thành 63 → 34
+data/master/                     danh mục sản phẩm, bảng quy đổi tỉnh 63 → 34, ranh giới 34 tỉnh/thành
 sample_updates/                  file mẫu 01–13/12/2026 để thử tính năng cập nhật
 scripts/generate_sample_data.py  sinh lại bộ dữ liệu mô phỏng
-tests/                           kiểm thử pipeline
+scripts/build_vn_geojson.py      tạo file ranh giới tỉnh rút gọn từ dữ liệu gốc
+tests/                           kiểm thử pipeline, bộ lọc, bản đồ
 docs/                            hướng dẫn sử dụng, ảnh chụp màn hình
 ```
 
@@ -79,7 +102,8 @@ Bộ kiểm thử kiểm tra các điểm sau:
 - Tổng tiền sau làm sạch khớp với file gốc.
 - Không còn dòng trùng.
 - Ngày kiểu Mỹ không bị đảo ngày/tháng.
-- Mọi tỉnh/thành đều quy về 34 đơn vị hành chính mới.
+- Mọi tỉnh/thành đều quy về 34 đơn vị hành chính mới, và bản đồ có đúng 34 tỉnh/thành.
+- Bộ lọc kết hợp nhiều tiêu chí cho kết quả đúng.
 - File mới cập nhật đúng trạng thái đơn hàng.
 
 ## Deploy lên Streamlit Community Cloud
@@ -87,7 +111,13 @@ Bộ kiểm thử kiểm tra các điểm sau:
 1. Đưa thư mục này lên một repo GitHub.
 2. Vào [share.streamlit.io](https://share.streamlit.io) và đăng nhập bằng tài khoản GitHub.
 3. Bấm **Create app** → *Yup, I have an app*, rồi chọn repo, branch `main` và file `app.py`.
-4. Trong *Advanced settings*, chọn Python 3.12 hoặc 3.13, sau đó bấm **Deploy**.
+4. Trong *Advanced settings*, chọn Python 3.13, sau đó bấm **Deploy**. Mỗi lần push lên `main`, app sẽ tự cập nhật.
+
+## Nguồn & ghi công
+
+- **Ranh giới 34 tỉnh/thành từ 2025** (gồm quần đảo Hoàng Sa, Trường Sa): [nguyenduy1133/Free-GIS-Data](https://github.com/nguyenduy1133/Free-GIS-Data). Dữ liệu đã được rút gọn để hiển thị trên web; nhãn đơn vị mã 31 được sửa thành Đồng Tháp (xem `scripts/build_vn_geojson.py`).
+- **Nền bản đồ Plotly:** `sane-topojson` (MIT).
+- **Ý tưởng giao diện:** [AdminLTE](https://github.com/ColorlibHQ/AdminLTE) (MIT), dựng lại bằng CSS trong Streamlit.
 
 ## Công nghệ
 

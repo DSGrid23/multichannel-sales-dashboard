@@ -566,8 +566,8 @@ def build_dataset(files: list[tuple[str, bytes]]) -> DatasetResult:
 
 
 def _consolidate_orders(parts: list[pd.DataFrame], products: pd.DataFrame, ctx: Context) -> pd.DataFrame:
-    cols = ["channel", "order_id", "order_datetime", "order_date", "sku", "product_name", "category", "quantity",
-            "amount", "status", "province", "region", "source_file"]
+    cols = ["channel", "order_id", "order_datetime", "order_date", "sku", "product_name", "category", "list_price",
+            "quantity", "amount", "status", "province", "region", "source_file"]
     if not parts:
         return pd.DataFrame(columns=cols)
     df = pd.concat(parts, ignore_index=True)
@@ -612,7 +612,7 @@ def _consolidate_orders(parts: list[pd.DataFrame], products: pd.DataFrame, ctx: 
             ctx.log(ch, "Mỗi đơn vị sản phẩm là 1 dòng", merged, "Gộp về 1 dòng / đơn / SKU, cộng số lượng")
 
     # 5) Làm giàu từ danh mục
-    df = df.merge(products[["sku", "product_name", "category"]], on="sku", how="left")
+    df = df.merge(products[["sku", "product_name", "category", "list_price"]], on="sku", how="left")
     df["region"] = df["province"].map(ctx.provinces.region).fillna(UNKNOWN)
     df["order_date"] = df["order_datetime"].dt.normalize()
     df["quantity"] = df["quantity"].fillna(1).astype(int)
