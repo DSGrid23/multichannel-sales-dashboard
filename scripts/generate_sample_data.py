@@ -16,11 +16,17 @@ Mục tiêu là tạo ra các file export "thô" giống thực tế, mỗi kên
 Ngoài ra sinh thư mục sample_updates/ chứa dữ liệu 01–13/12/2026 để thử tính năng cập nhật
 (file Shopee mới chồng lấn 5 ngày cuối tháng 11 và mang trạng thái đơn đã cập nhật).
 
+Mỗi đơn có mã người mua theo kiểu của kênh (username Shopee/TikTok, email Lazada/Website — tên miền
+example.com dành riêng cho tài liệu, không phải địa chỉ thật). Khách quay lại theo chu kỳ dùng hết sản phẩm,
+hay chờ ngày sale để mua, và thường giao về cùng một tỉnh. Email Lazada/Website đôi khi viết hoa/thừa khoảng
+trắng khác nhau giữa các đơn của cùng một khách; vài đơn Website đặt qua hotline không có email.
+
 Chạy:  python scripts/generate_sample_data.py
 """
 from __future__ import annotations
 
 import string
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -40,6 +46,7 @@ TET = date(2026, 2, 17)
 BLACK_FRIDAY = date(2026, 11, 27)
 
 rng = np.random.default_rng(SEED)
+crng = np.random.default_rng(SEED + 7)      # riêng cho mô hình khách hàng
 
 PRODUCTS = pd.read_csv(MASTER / "products.csv")
 PROVINCES = pd.read_csv(MASTER / "provinces.csv")
@@ -262,6 +269,124 @@ def add_test_orders(df: pd.DataFrame, d0: date, d1: date, n: int, ids: OrderIds)
     return pd.concat([df, test]).sort_values("ts", kind="stable").reset_index(drop=True)
 
 
+# ----------------------------------------------------------------------------- khách hàng
+# Hành vi mua lại theo kênh (giả định mô phỏng): p1 = xác suất mua lần 2 sau đơn đầu, tăng thêm `step` sau mỗi
+# đơn (khách càng mua nhiều càng trung thành, tối đa `cap`); `gap` = số ngày trung vị đến lần mua kế tiếp.
+CUSTOMER_BEHAVIOUR = {
+    "Shopee":      dict(p1=0.30, step=0.10, cap=0.70, gap=42),
+    "Lazada":      dict(p1=0.25, step=0.09, cap=0.65, gap=50),
+    "TikTok Shop": dict(p1=0.15, step=0.08, cap=0.55, gap=36),   # mua theo cảm hứng khi xem live/video
+    "Website":     dict(p1=0.38, step=0.09, cap=0.72, gap=45),   # khách của thương hiệu, trung thành hơn
+}
+GIVEN = ["anh", "bich", "chau", "dung", "giang", "ha", "hanh", "hoa", "hong", "huong", "huyen", "khanh", "lan",
+         "linh", "loan", "mai", "my", "nga", "ngoc", "nhung", "phuong", "quynh", "tam", "thao", "thu", "thuy",
+         "trang", "trinh", "tuyet", "uyen", "van", "vy", "yen", "an", "bao", "binh", "duc", "dat", "hai", "hieu",
+         "hung", "khoa", "long", "minh", "nam", "phong", "quang", "son", "thanh", "trung", "tuan", "viet"]
+FAMILY = ["nguyen", "tran", "le", "pham", "hoang", "huynh", "phan", "vu", "vo", "dang", "bui", "do", "ho", "ngo",
+          "duong", "ly"]
+EMAIL_DOMAINS = ["example.com", "example.net", "example.org"]   # tên miền dành cho tài liệu (RFC 2606)
+TEST_EMAIL = "qa.noibo@example.com"
+
+
+def make_handle(channel: str, seen: set) -> str:
+    while True:
+        g, f = str(crng.choice(GIVEN)), str(crng.choice(FAMILY))
+        style = int(crng.integers(4))
+        if channel == "TikTok Shop" and crng.random() < 0.45:
+            h = f"user{int(crng.integers(10**9, 10**10))}"               # tên mặc định của TikTok
+        elif style == 0:
+            h = f"{g}{f}{int(crng.integers(70, 106)) % 100:02d}"
+        elif style == 1:
+            h = f"{g}.{f}{int(crng.integers(1, 999))}"
+        elif style == 2:
+            h = f"{f}_{g}{int(crng.integers(1, 29)):02d}{int(crng.integers(1, 13)):02d}"
+        else:
+            h = f"{g}{f[0]}{int(crng.integers(100, 9999))}"
+        if channel in ("Lazada", "Website"):
+            h = f"{h}@{crng.choice(EMAIL_DOMAINS)}"
+        if h not in seen:
+            seen.add(h)
+            return h
+
+
+def messy_email(email: str) -> str:
+    """Cùng một email nhưng mỗi đơn gõ một kiểu: viết hoa chữ đầu, tên miền in hoa, thừa khoảng trắng."""
+    r = crng.random()
+    if r < 0.4:
+        return email[:1].upper() + email[1:]
+    if r < 0.7:
+        user, dom = email.split("@")
+        return f"{user}@{dom.upper()}"
+    return f" {email} "
+
+
+def assign_customers(lines: pd.DataFrame, channel: str) -> pd.DataFrame:
+    """Gán người mua cho từng đơn theo thứ tự thời gian. Sau mỗi đơn, khách có xác suất quay lại sau một khoảng
+    ngày (phân phối log-normal quanh chu kỳ dùng hết sản phẩm). Ngày sale kéo khách sắp đến hạn mua sớm hơn;
+    khách quá hạn 30 ngày mà chưa mua thì coi như rời bỏ. Đơn còn lại là khách mới."""
+    cfg = CUSTOMER_BEHAVIOUR[channel]
+    head = lines.drop_duplicates("order_id")[["order_id", "ts", "old_province", "tag"]].sort_values("ts", kind="stable")
+    head["day"] = head["ts"].dt.date
+    first_prov = dict(zip(head["order_id"], head["old_province"]))
+    due: dict[date, list[int]] = defaultdict(list)
+    waiting: dict[int, date] = {}
+    handles, n_orders, home = [], [], []
+    seen: set = set()
+    cust_of, seq_of, display_of, prov_of = {}, {}, {}, {}
+    for day, grp in head.groupby("day", sort=True):
+        for c in due.pop(day, []):
+            waiting[c] = day
+        sale = (is_double_day(day) or (channel == "Website" and day == BLACK_FRIDAY)) and not in_tet_break(day)
+        if sale:                                                    # chờ sale: mua sớm hơn dự định
+            for k in range(1, 22):
+                for c in due.pop(day + timedelta(days=k), []):
+                    waiting[c] = day
+        for c in [c for c, d0 in waiting.items() if (day - d0).days > 30]:
+            del waiting[c]
+        ids = [o for o, t in zip(grp["order_id"], grp["tag"]) if t != "test"]
+        for o in grp.loc[grp["tag"] == "test", "order_id"]:
+            display_of[o], seq_of[o] = TEST_EMAIL, 1
+        crng.shuffle(ids)
+        if channel == "Website":                                    # đặt qua hotline, không để lại email
+            guest = {o for o in ids if crng.random() < 0.04}
+            for o in guest:
+                display_of[o], seq_of[o] = "", 1
+            ids = [o for o in ids if o not in guest]
+        pool = list(waiting)
+        crng.shuffle(pool)
+        returning = [c for c in pool if crng.random() < (0.55 if sale else 0.3)][: int(len(ids) * 0.75)]
+        for i, oid in enumerate(ids):
+            if i < len(returning):
+                c = returning[i]
+                del waiting[c]
+            else:
+                c = len(handles)
+                handles.append(make_handle(channel, seen))
+                n_orders.append(0)
+                home.append(None)
+            n_orders[c] += 1
+            k = n_orders[c]
+            cust_of[oid], seq_of[oid] = c, k
+            shown = handles[c]
+            if "@" in shown and k > 1 and crng.random() < 0.08:
+                shown = messy_email(shown)
+            display_of[oid] = shown
+            if home[c] is None:
+                home[c] = first_prov[oid]
+            elif crng.random() < 0.9:                               # đa số giao về địa chỉ cũ
+                prov_of[oid] = home[c]
+            if crng.random() < min(cfg["cap"], cfg["p1"] + cfg["step"] * (k - 1)):
+                gap = max(5, int(round(crng.lognormal(np.log(cfg["gap"]), 0.55))))
+                due[day + timedelta(days=gap)].append(c)
+    out = lines.copy()
+    out["customer"] = out["order_id"].map(display_of).fillna("")
+    out["cust_seq"] = out["order_id"].map(seq_of).fillna(1).astype(int)
+    moved = out["order_id"].map(prov_of)
+    out["old_province"] = moved.fillna(out["old_province"])
+    out["new_province"] = out["old_province"].map(OLD_TO_NEW)
+    return out
+
+
 # ----------------------------------------------------------------------------- hiển thị kiểu từng kênh
 def ascii_vn(s: str) -> str:
     import unicodedata
@@ -288,6 +413,7 @@ def render_shopee(lines: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({
         "Mã đơn hàng": lines["order_id"],
         "Ngày đặt hàng": lines["ts"].dt.strftime("%d/%m/%Y %H:%M"),
+        "Người Mua": lines["customer"],
         "Trạng Thái Đơn Hàng": lines["status"].map(status),
         "SKU phân loại hàng": lines["sku"].map(messy_sku),
         "Tên sản phẩm": lines["sku"].map(NAME),
@@ -308,6 +434,7 @@ def render_lazada(lines: pd.DataFrame, start_item_id: int) -> pd.DataFrame:
         "Order Number": units["order_id"],
         "Order Item Id": [str(start_item_id + i) for i in range(len(units))],
         "Created at": units["ts"].dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "Customer Email": units["customer"],
         "Seller SKU": seller_sku,
         "Item Name": units["sku"].map(NAME),
         "Paid Price": units["unit_price"].map(lambda v: f"{v:.2f}"),
@@ -333,6 +460,7 @@ def render_tiktok(lines: pd.DataFrame, date_col: str) -> pd.DataFrame:
     out = pd.DataFrame({
         "Order ID": lines["order_id"],
         "Order Status": lines["status"].map(status),
+        "Buyer Username": lines["customer"],
         "Seller SKU": lines["sku"],
         "Product Name": lines["sku"].map(NAME),
         "Quantity": lines["qty"],
@@ -356,16 +484,18 @@ def render_website(lines: pd.DataFrame) -> pd.DataFrame:
             return str(rng.choice(["TP Hồ Chí Minh", "Hồ Chí Minh", "HCM"]))
         return p
 
+    tags = np.where(lines["tag"] == "test", "test", np.where(lines["cust_seq"] >= 3, "khach-quen", ""))
     return pd.DataFrame({
         "order_id": lines["order_id"],
         "created_at": lines["ts"].dt.strftime("%Y-%m-%dT%H:%M:%S+07:00"),
+        "customer_email": lines["customer"],
         "sku": lines["sku"],
         "product_title": lines["sku"].map(NAME),
         "quantity": lines["qty"],
         "line_total": lines["unit_price"] * lines["qty"],
         "financial_status": lines["status"].map(status),
         "shipping_province": lines["old_province"].map(province),
-        "tags": lines["tag"],
+        "tags": tags,
     })
 
 
@@ -471,6 +601,15 @@ def main() -> None:
     ids = OrderIds()
     base = {ch: gen_orders(ch, START, END, END, ids) for ch in CHANNELS}
     base["Website"] = add_test_orders(base["Website"], START, END, 14, ids)
+    upd = {ch: gen_orders(ch, UPD_START, UPD_END, UPD_END, ids) for ch in CHANNELS}
+    upd["Website"] = add_test_orders(upd["Website"], UPD_START, UPD_END, 1, ids)
+
+    # Người mua: gán trên toàn bộ dòng thời gian để khách tháng 1–11 có thể quay lại trong tháng 12
+    cut = datetime(UPD_START.year, UPD_START.month, UPD_START.day)
+    for ch in CHANNELS:
+        both = assign_customers(pd.concat([base[ch], upd[ch]], ignore_index=True), ch)
+        base[ch] = both[both["ts"] < cut].reset_index(drop=True)
+        upd[ch] = both[both["ts"] >= cut].reset_index(drop=True)
 
     # Shopee: 4 file theo quý, chồng lấn vài ngày
     for a, b in [(date(2026, 1, 1), date(2026, 4, 3)), (date(2026, 4, 1), date(2026, 7, 3)),
@@ -490,9 +629,6 @@ def main() -> None:
     write_ads_xlsx(gen_ads(START, END), RAW / "Ads_Spend_2026-01-01_2026-11-30.xlsx", START, END)
 
     # ---- dữ liệu cập nhật 01–13/12 ----
-    upd = {ch: gen_orders(ch, UPD_START, UPD_END, UPD_END, ids) for ch in CHANNELS}
-    upd["Website"] = add_test_orders(upd["Website"], UPD_START, UPD_END, 1, ids)
-
     # Shopee export lại từ 26/11: đơn "Đang giao" cuối tháng 11 nay đã có kết quả
     tail = base["Shopee"][base["Shopee"].ts >= datetime(2026, 11, 26)].copy()
     transit = tail["status"] == "transit"
