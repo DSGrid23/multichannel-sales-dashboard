@@ -745,8 +745,7 @@ def page_regions() -> None:
             else:
                 st.caption("Màu đậm hơn = doanh thu cao hơn (thang log để các tỉnh nhỏ vẫn phân biệt được). "
                            "Bấm một tỉnh để lọc cả trang; bấm lại để bỏ chọn.")
-            st.caption("Ranh giới 34 tỉnh/thành từ 2025 (gồm quần đảo Hoàng Sa, Trường Sa) · nguồn: GitHub "
-                       "nguyenduy1133/Free-GIS-Data")
+            st.caption("Ranh giới 34 tỉnh/thành từ 2025 (gồm quần đảo Hoàng Sa, Trường Sa) ")
     with c2:
         with ui.card("prov_top", "Top 10 tỉnh/thành", icon="leaderboard", outline="success"):
             top = known.head(10)
